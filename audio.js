@@ -97,6 +97,7 @@ const Sound = (() => {
     unlock: () => arpeggio([72, 79, 84, 88], .07, .35, .13),
     tick: t => tone(effectBus, t, 1300, 1100, .025, .1),
     cheer: (t, power = 1) => { hiss(effectBus, t, .5 + power * .4, .1 + power * .07, 1300, 'bandpass'); hiss(effectBus, t + .06, .5 + power * .3, .06 + power * .05, 2600, 'bandpass'); },
+    jab: (t, n = 1) => { tone(effectBus, t, 240 + n * 30, 70, .09, .6, 'sine'); hiss(effectBus, t, .06, .5, 3800); tone(effectBus, t + .01, 420 + n * 90, 520 + n * 110, .07, .1); },
     boo: t => { for (let i = 0; i < 5; i++) tone(effectBus, t + i * .03, 150 + i * 11, 92 + i * 7, .75, .05, 'sawtooth', 520); },
     blip: (t, pitch = 1) => tone(effectBus, t, 240 * pitch, 260 * pitch, .035, .07)
   };

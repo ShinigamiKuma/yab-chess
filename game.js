@@ -12,7 +12,7 @@ arenas.dojo.accent = '#ffb45e';
 
 // --- Saved progress ---
 const store = 'yab-chess-ultimate';
-const progress = { beaten: 0, best: {}, stars: {}, skin: 'classic', settings: { music: true, effects: true, dots: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, scan: false, flat: false }, match: null };
+const progress = { beaten: 0, best: {}, stars: {}, skin: 'classic', settings: { music: true, effects: true, dots: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, scan: false, flat: false, fine: false, fights: 'all' }, match: null };
 try {
   const saved = JSON.parse(localStorage.getItem(store) || '{}');
   Object.assign(progress, saved, { settings: { ...progress.settings, ...saved.settings } });
@@ -248,41 +248,79 @@ function play(move) {
   forkMarks = event.fork;
   anchor = outcome || !match.clock ? null : now;
   record(before, move, event);
-  reward(event, move);
   if (match.mode === 'online') { if (mover === match.human) Online.send({ t: 'move', n: played.length - 1, move: code(move) }); keepOnline(); }
   const verdict = match.mode === 'trial' && mover === 'w' ? judge(move, event, outcome) : null;
   const claimed = outcome || verdict?.over;
   if (claimed) result = verdict?.over ? verdict.text : outcome === 'checkmate' ? sideName(mover) + ' wins · checkmate' : 'Draw · ' + outcome;
-  // The rules are settled before anything moves on screen.
-  animation = progress.settings.flat || !Scene.ready ? flatMove(move) : Scene.playMove(before.board, move, { mate: event.mate });
-  paint();
-  announce(event);
-  stirCrowd(event);
-  if (event.taken) navigator.vibrate?.(event.taken === 'q' ? [30, 30, 60] : 25);
-  if (match.mode !== 'trial' && match.mode !== 'local') {
-    if (mover === match.human) { if (event.taken && event.taken !== 'p') bark('hurt', .6); else if (event.check && !event.mate) bark('checked', .7); }
-    else if (event.check && !event.mate) bark('check', .8); else if (event.taken && event.taken !== 'p') bark('hit', .7);
-    Scene.setMood(event.mover === match.human && (event.taken || event.check) ? 'angry' : event.taken ? 'happy' : 'calm');
-    if (match.mode !== 'online') readMomentum(id);
-  }
-  Sound.setHeat((match.combo || 0) / 6 + (event.check ? .4 : 0) + (32 - state.board.filter(piece => piece !== '.').length) / 60);
-  if (!claimed) saveMatch();
+  const duel = plannedFight(before, move, event);
+  // The rules are settled before anything moves on screen. Reactions wait until a fight is over.
+  const react = () => {
+    reward(event, move); paint(); announce(event); stirCrowd(event);
+    if (event.taken) navigator.vibrate?.(event.taken === 'q' ? [30, 30, 60] : 25);
+    if (match.mode !== 'trial' && match.mode !== 'local') {
+      if (mover === match.human) { if (event.taken && event.taken !== 'p') bark('hurt', .6); else if (event.check && !event.mate) bark('checked', .7); }
+      else if (event.check && !event.mate) bark('check', .8); else if (event.taken && event.taken !== 'p') bark('hit', .7);
+      Scene.setMood(event.mover === match.human && (event.taken || event.check) ? 'angry' : event.taken ? 'happy' : 'calm');
+      if (match.mode !== 'online') readMomentum(id);
+    }
+    Sound.setHeat((match.combo || 0) / 6 + (event.check ? .4 : 0) + (32 - state.board.filter(piece => piece !== '.').length) / 60);
+    if (!claimed) saveMatch();
+  };
+  const flat = progress.settings.flat || !Scene.ready;
+  if (duel) {
+    // Clocks, the computer and the next move all wait for the fight.
+    match.busy = move; anchor = null;
+    if (!claimed) saveMatch();
+    paint();
+    const run = async () => { await duel(); if (id !== matchId || match.busy !== move) return; if (match.clock && !result) anchor = performance.now(); react(); };
+    animation = flat ? run().then(() => id === matchId && match.busy === move && flatMove(move)) : Scene.playMove(before.board, move, { mate: event.mate, duel: run });
+  } else { animation = flat ? flatMove(move) : Scene.playMove(before.board, move, { mate: event.mate }); react(); }
   afterMove(id, move, event, before, claimed, verdict);
+}
+
+// Which moves cut to the Fight Cam. Returns the function that plays it, or null.
+function plannedFight(before, move, event) {
+  if (match.mode === 'trial' || match.chaos && event.taken && !event.mate && (match.duel = pickDuel()) !== 'combo') return null;
+  const often = match.mode === 'online' ? online?.fights || 'off' : match.chaos && event.taken ? 'all' : progress.settings.fights, side = event.mover;
+  if (often === 'off') return null;
+  if (event.mate) return () => Fight.watch('finish', side, move.promotion || event.kind);
+  if (!event.taken) return move.promotion ? () => Fight.watch('storm', side, move.promotion) : null;
+  if (often === 'big' && event.taken === 'p') return null;
+  return () => brawl(before, move, event);
+}
+// The same moves always give the same combo, so both online players see one row.
+const seedFrom = text => [...text].reduce((sum, letter) => Math.imul(sum ^ letter.charCodeAt(0), 16777619) >>> 0, 2166136261);
+function rivalSkill() { const index = cast.indexOf(match.foe); return index < 0 ? [0, .15, .5, .9][match.foe?.level] ?? .3 : index / (cast.length - 1); }
+async function brawl(before, move, event) {
+  const id = matchId, first = !progress.fought, taken = before.board[move.capture];
+  const { winner } = await Fight.start({ attacker: event.mover, piece: before.board[move.from], taken, you: match.human, arena: match.arena, seed: seedFrom(played.map(code).join()), skill: match.mode === 'local' ? 0 : rivalSkill(), first, n: played.length, send: match.mode === 'online' ? message => Online.send({ t: 'fight', ...message }) : null });
+  if (first) { progress.fought = true; save(); }
+  if (id !== matchId || !winner) return;
+  match.wins ||= { w: 0, b: 0 }; match.wins[winner]++;
+  if (winner !== match.human) return;
+  const points = pieceValue[event.taken] * 100;
+  match.score += points; match.hype = Math.min(100, match.hype + 8);
+  setTimeout(() => { if (id === matchId) floatText(move.to, 'FIGHT +' + points); }, 1300);
 }
 
 async function afterMove(id, move, event, before, over, verdict) {
   await animation;
   if (id !== matchId) return;
+  if (match.busy === move) {
+    match.busy = false;
+    // A friend may already have answered while this side was still watching.
+    if (match.held) { const held = match.held; match.held = null; hearFriend('move', held); }
+  }
   if (over) {
     if (match.mode === 'trial') finishTrial(verdict, event); else endMatch(result, event.mate ? event.mover : '', event.mate);
     return;
   }
   // The next move may already have been played while this one was still landing.
   if (played.at(-1) !== move) return;
-  if (match.chaos && event.taken) {
+  if (match.chaos && event.taken && match.duel !== 'combo') {
     // Clocks and the computer wait for the duel.
     const pausedAt = performance.now();
-    await new Promise(done => startClash({ attacker: event.mover, piece: before.board[move.from], taken: before.board[move.capture], level: match.mode === 'local' ? 0 : match.foe.level || Math.min(3, 1 + Math.floor(cast.indexOf(match.foe) / 3)),
+    await new Promise(done => startClash({ game: match.duel, attacker: event.mover, piece: before.board[move.from], taken: before.board[move.capture], level: match.mode === 'local' ? 0 : match.foe.level || Math.min(3, 1 + Math.floor(cast.indexOf(match.foe) / 3)),
       done: winner => { if (winner && match && winner === match.human) { const points = clashPoints[event.taken] * 100; match.score += points; match.hype = Math.min(100, match.hype + clashPoints[event.taken] * 5); floatText(move.to, '+' + points); } done(); } }));
     if (id !== matchId) return;
     match.busy = false;
@@ -396,6 +434,7 @@ world.addEventListener('pointerdown', event => {
   try { world.setPointerCapture(event.pointerId); } catch { /* A synthetic pointer cannot be captured. */ }
 });
 world.addEventListener('pointermove', event => {
+  if (event.pointerType === 'mouse') Scene.leanTo(event.clientX / innerWidth * 2 - 1);
   if (!inMatch()) return;
   if (!press) { Scene.setHover(event.pointerType === 'mouse' ? aimAt(event) : -1); return; }
   if (press.own && selected === press.square && !press.drag && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 9) press.drag = true;
@@ -467,7 +506,6 @@ function claimDraw(heard) {
 
 // --- Screens ---
 function show(screen) {
-  if (screen !== 'concepts') Concepts.close();
   document.body.dataset.screen = screen;
   $('callouts').replaceChildren();
   for (const node of document.querySelectorAll('.screen')) node.inert = node.id !== screen;
@@ -578,19 +616,24 @@ function openGuide() {
   show('guide'); $('guide').scrollTop = 0;
 }
 
-// Moving previews of the Fight Cam idea.
-function openConcepts(index = 0) {
-  $('concept-tabs').replaceChildren(...Concepts.scenes.map((scene, i) => {
-    const button = Object.assign(document.createElement('button'), { textContent: scene.name });
-    button.setAttribute('aria-pressed', i === index);
-    button.addEventListener('click', () => openConcepts(i));
-    return button;
+// Practice fights outside a match.
+function openTraining() {
+  if (!$('pick-fighter').children.length) $('pick-fighter').append(...[...'NRBQPK'].map((letter, i) => {
+    const node = radio('fighter', letter, capital(pieceNames[letter.toLowerCase()]), !i), icon = document.createElement('canvas');
+    paintIcon(icon, letter); node.lastChild.prepend(icon);
+    return node;
   }));
-  $('concept-note').textContent = Concepts.scenes[index].note;
-  $('concept-hold').textContent = 'Pause';
-  Concepts.open($('concept-view'), index, progress.settings.calm);
-  if (document.body.dataset.screen !== 'concepts') show('concepts');
+  $('training-note').textContent = progress.fastest ? 'Your best: ' + (progress.fastest / 1000).toFixed(2) + ' seconds for five symbols.' : '';
+  show('training'); $('training').scrollTop = 0;
 }
+async function practice() {
+  const form = new FormData($('training-form')), foes = 'pnbrq', places = ['dojo', 'neon', 'clock'], seed = Math.floor(Math.random() * 4294967296);
+  const { winner, time } = await Fight.start({ attacker: 'w', piece: form.get('fighter'), taken: foes[seed % 5], you: 'w', size: 5, arena: places[seed % 3], seed, skill: Number(form.get('skill')), practice: true });
+  const best = time !== null && (!progress.fastest || time < progress.fastest);
+  if (best) { progress.fastest = time; save(); }
+  $('training-note').textContent = winner === 'w' ? 'You won in ' + (time / 1000).toFixed(2) + ' seconds.' + (best ? ' New best!' : '') : winner ? 'Your rival was faster. Try again!' : '';
+}
+$('training-form').addEventListener('submit', event => { event.preventDefault(); practice(); });
 
 // --- Playing a friend online ---
 // The host owns the game: it deals the sides and settles any difference after a dropped connection.
@@ -616,7 +659,7 @@ function leaveOnline() {
 }
 function hostOnline(saved = null) {
   const wanted = new FormData($('online-form')).get('friend-side'), open = ['dojo', 'neon', 'clock'];
-  online = { role: 'host', side: saved?.side || (wanted === 'any' ? Math.random() < .5 ? 'w' : 'b' : wanted), arena: saved?.arena || open[Math.floor(Math.random() * 3)], saved: saved?.moves || [], mine: false, theirs: false };
+  online = { role: 'host', side: saved?.side || (wanted === 'any' ? Math.random() < .5 ? 'w' : 'b' : wanted), arena: saved?.arena || open[Math.floor(Math.random() * 3)], fights: progress.settings.fights, saved: saved?.moves || [], mine: false, theirs: false };
   const name = Online.host(hearFriend, saved?.code, saved?.guest);
   setHash('#host-' + name);
   const site = location.protocol.startsWith('http');
@@ -629,14 +672,14 @@ function hostOnline(saved = null) {
 function joinOnline(text) {
   const name = Online.clean(text);
   if (name.length !== 8) { note('That code should be 8 letters and numbers.'); return; }
-  online = { role: 'guest', side: '', arena: 'dojo', mine: false, theirs: false };
+  online = { role: 'guest', side: '', arena: 'dojo', fights: 'off', mine: false, theirs: false };
   setHash('#join-' + name);
   Online.join(name, hearFriend);
   note('Looking for your friend’s game…');
 }
 function deal(list = []) {
   Object.assign(online, { mine: false, theirs: false, saved: [] });
-  Online.send({ t: 'start', side: Chess.other(online.side), arena: online.arena, moves: list });
+  Online.send({ t: 'start', side: Chess.other(online.side), arena: online.arena, fights: online.fights, moves: list });
   beginOnline(list);
 }
 function beginOnline(list) {
@@ -667,25 +710,29 @@ function hearFriend(type, data = {}) {
   else if (type === 'hello' && host) {
     if (!playing) { deal(online.saved); return; }
     $('bubble').classList.remove('open');
+    // After a dropped connection the board matters more than a fight in progress.
+    Fight.stop(); match.busy = false; match.held = null;
     const mine = played.map(code), theirs = moveList(data.moves);
     if (result) { if (theirs.length !== mine.length) deal(); return; }
     // A move the friend made while the line was down still counts.
     if (theirs.length === mine.length + 1 && state.side !== match.human && mine.every((item, i) => item === theirs[i])) { const move = moves.find(option => code(option) === theirs.at(-1)); if (move) { play(move); if (result) return; } }
-    Online.send({ t: 'start', side: Chess.other(online.side), arena: online.arena, moves: played.map(code) });
+    Online.send({ t: 'start', side: Chess.other(online.side), arena: online.arena, fights: online.fights, moves: played.map(code) });
   } else if (type === 'start' && !host) {
     if (!['w', 'b'].includes(data.side) || !['dojo', 'neon', 'clock'].includes(data.arena)) return;
-    Object.assign(online, { side: data.side, arena: data.arena, mine: false, theirs: false });
+    Object.assign(online, { side: data.side, arena: data.arena, fights: ['all', 'big'].includes(data.fights) ? data.fights : 'off', mine: false, theirs: false });
     $('bubble').classList.remove('open');
     const list = moveList(data.moves);
     if (playing && !result && match.human === data.side && list.length && list.join() === played.map(code).join()) return;
     beginOnline(list);
   } else if (!playing) return;
+  else if (type === 'fight') Fight.hear(data);
   else if (type === 'move') {
     if (result) return;
+    if (match.busy) { match.held = data; return; }
     const move = data.n === played.length && state.side !== match.human && moves.find(option => code(option) === data.move);
     if (move) play(move);
-    else if (data.n >= played.length) { if (host) Online.send({ t: 'start', side: Chess.other(online.side), arena: online.arena, moves: played.map(code) }); else Online.send({ t: 'hello', moves: [] }); }
-  } else if (type === 'resign') { if (!result) endMatch(sideName(Chess.other(match.human)) + ' resigns', match.human); }
+    else if (data.n >= played.length) { if (host) Online.send({ t: 'start', side: Chess.other(online.side), arena: online.arena, fights: online.fights, moves: played.map(code) }); else Online.send({ t: 'hello', moves: [] }); }
+  } else if (type === 'resign') { if (!result) { Fight.stop(); match.busy = false; endMatch(sideName(Chess.other(match.human)) + ' resigns', match.human); } }
   else if (type === 'claim') { if (!result && canClaim()) claimDraw(true); }
   else if (type === 'rematch') { online.theirs = true; if (result) $('result-unlock').textContent = 'Your friend wants a rematch.'; tryRematch(); }
   else if (type === 'bye') {
@@ -723,6 +770,7 @@ $('setup-form').addEventListener('submit', event => {
 async function begin(plan, resume = null) {
   if (!resume && plan.mode !== 'trial' && progress.match && !plan.again && !await ask('You have a saved match. Start a new one and lose it?')) return;
   demoId++; matchId++;
+  Fight.stop();
   const id = matchId;
   if (plan.mode !== 'online') leaveOnline();
   Scene.setOptions({ silent: false });
@@ -839,8 +887,9 @@ function showResult(winner, won, local) {
         save();
       }
     }
+    if (match.wins) rows.push(['Fights won', match.wins[side] + ' of ' + (match.wins.w + match.wins.b)]);
     rows.push(['Total', match.score]);
-  }
+  } else if (match.wins) rows.push(['White fights won', match.wins.w], ['Black fights won', match.wins.b]);
   $('result-score').replaceChildren(...rows.flatMap(([label, value]) => [Object.assign(document.createElement('dt'), { textContent: label }), Object.assign(document.createElement('dd'), { textContent: value.toLocaleString('en-US') })]));
   if (grade) { const mark = Object.assign(document.createElement('div'), { className: 'grade stamp ' + grade, textContent: grade }); mark.setAttribute('aria-label', 'Grade ' + grade); $('result-score').append(mark); }
   const next = match.mode === 'run' && won ? cast[index + 1] : null;
@@ -973,14 +1022,15 @@ function trialHint() {
 function applySettings() {
   const { settings } = progress;
   Sound.set('music', settings.music); Sound.set('effects', settings.effects);
-  Scene.setOptions({ calm: settings.calm, scan: settings.scan });
+  Scene.setOptions({ calm: settings.calm, scan: settings.scan, fine: settings.fine && !settings.flat });
   document.body.classList.toggle('flat', settings.flat || !Scene.ready);
   document.body.classList.toggle('calm', settings.calm);
 }
 function openSettings() {
   const open = openSkins();
   document.querySelectorAll('[data-setting]').forEach(input => { input.checked = progress.settings[input.dataset.setting]; });
-  document.querySelector('[data-setting="flat"]').disabled = !Scene.ready;
+  for (const input of document.querySelectorAll('[name=view]')) { input.checked = input.value === (progress.settings.flat || !Scene.ready ? 'flat' : progress.settings.fine ? 'fine' : 'voxel'); input.disabled = !Scene.ready && input.value !== 'flat'; }
+  for (const input of document.querySelectorAll('[name=fights]')) input.checked = input.value === progress.settings.fights;
   $('pick-skin').replaceChildren(...Object.entries(skins).map(([id, skin], i) => {
     const node = radio('skin', id, open.includes(id) ? skin.name : 'Locked', id === progress.skin, open.includes(id) ? '' : 'Beat ' + (cast[[0, 2, 5, 8, 9][i]].name));
     node.firstChild.disabled = !open.includes(id);
@@ -991,6 +1041,8 @@ function openSettings() {
   $('settings').showModal();
 }
 document.querySelectorAll('[data-setting]').forEach(input => input.addEventListener('change', () => { progress.settings[input.dataset.setting] = input.checked; applySettings(); save(); if (match) { Scene.sync(state.board); paint(); } }));
+$('pick-view').addEventListener('change', event => { progress.settings.flat = event.target.value === 'flat'; progress.settings.fine = event.target.value === 'fine'; applySettings(); save(); if (match) { Scene.sync(state.board); paint(); } });
+$('pick-fights').addEventListener('change', event => { progress.settings.fights = event.target.value; save(); });
 $('pick-skin').addEventListener('change', event => { wearSkin(event.target.value); save(); paint(); });
 $('paused').addEventListener('close', async () => {
   const choice = $('paused').returnValue;
@@ -1007,7 +1059,7 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape' && in
 for (const [id, run] of Object.entries({
   'go-run': openRun, 'go-trials': openTrials, 'go-quick': () => openSetup('quick'), 'go-friend': () => openFriend(), 'go-local': () => openSetup('local'), 'join-invite': () => joinOnline($('join-code').value),
   'copy-link': async () => { const box = $('invite-link'); try { await navigator.clipboard.writeText(box.value); } catch { box.select(); document.execCommand('copy'); } $('copy-link').textContent = 'Copied'; setTimeout(() => { $('copy-link').textContent = 'Copy link'; }, 1600); },
-  'share-link': () => navigator.share({ title: 'YAB Chess', text: 'Play me at chess!', url: $('invite-link').value }).catch(() => {}), 'go-settings': openSettings, 'go-guide': openGuide, 'go-concepts': () => openConcepts(), 'concept-hold': () => { $('concept-hold').textContent = Concepts.hold() ? 'Play' : 'Pause'; }, 'guide-run': openRun, 'guide-trials': openTrials, 'guide-quick': () => openSetup('quick'), 'guide-friend': () => openFriend(), 'go-continue': resumeMatch,
+  'share-link': () => navigator.share({ title: 'YAB Chess', text: 'Play me at chess!', url: $('invite-link').value }).catch(() => {}), 'go-settings': openSettings, 'go-guide': openGuide, 'go-training': openTraining, 'guide-training': openTraining, 'see-storm': () => Fight.watch('storm', 'w', 'q'), 'see-finish': () => Fight.watch('finish', 'w', 'q'), 'guide-run': openRun, 'guide-trials': openTrials, 'guide-quick': () => openSetup('quick'), 'guide-friend': () => openFriend(), 'go-continue': resumeMatch,
   pause, insight, rewind, claim: claimDraw, retry: () => startTrial(match.index, match.falls, match.hints), next: () => startTrial(match.index + 1), leave: openTrialsFromGame,
   'result-replay': replay, 'result-menu': () => { $('result').close(); title(); }, 'stop-replay': stopReplay
 })) $(id).addEventListener('click', run);

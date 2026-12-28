@@ -123,6 +123,12 @@ async function session(width, height, touch, script) {
   }
 }
 
+// Every square and piece must be picked where it is drawn. In the 3D view the king's cross covers the feet
+// of the pawn behind him, so only its body is checked there.
+const mispicked = heights => `(()=>{const bad=[];for(let i=0;i<64;i++)for(const h of state.board[i]==='.'?[.02]:[${heights}]){const g=Scene.pick(...Scene.project(i,h)),got=g.piece<0?g.square:g.piece;if(got!==i)bad.push([i,h,got])}return bad})()`;
+// The next symbol a side has to press.
+const nextSign = (side, size) => `Fight.sequence(seedFrom(played.map(code).join()),${size})[document.querySelectorAll('#fight-${side} .inputs .done').length]`;
+
 // The whole board, with standing pieces, must sit between the panels.
 const boardFits = `(()=>{const p=['foe-panel','my-panel','log-panel'].map(i=>$(i).getBoundingClientRect()).filter(r=>r.width),c=[0,7,56,63].flatMap(s=>[Scene.project(s,0),Scene.project(s,1.3)]);
   return c.every(([x,y])=>x>=0&&y>=0&&x<=innerWidth&&y<=innerHeight&&!p.some(r=>x>r.left&&x<r.right&&y>r.top&&y<r.bottom))&&document.documentElement.scrollWidth<=innerWidth})()`;
@@ -148,7 +154,7 @@ async function crownRun({ js, tap, move, until }) {
   // Finish the match by force, through the same path as a real mate.
   await js(`matchId++;rebuild(['e2e4','e7e5','f1c4','b8c6','d1h5','g8f6']);Scene.sync(state.board);paint()`);
   await sleep(300); await move('h5', 'f7');
-  await until(`$('result').open`);
+  await until('Fight.open'); await until('!Fight.open'); await until(`$('result').open`);
   assert.equal(await js('result'), 'White wins · checkmate');
   assert.deepEqual(await js('[progress.beaten,progress.best.pip.grade,progress.match]'), [1, 'S', null], 'A win unlocks the next opponent');
   // Frame rate while pieces are breaking apart.
@@ -172,15 +178,21 @@ async function dojoTrials({ js, tap, move, until }) {
 }
 
 async function twoPlayers({ js, tap, move, until }) {
-  await tap('#go-friend'); await tap('#go-local'); await tap('#chaos'); await js(`$('spin').click()`); await tap('#setup-form button[type=submit]');
+  await tap('#go-friend'); await tap('#go-local'); await tap('#chaos'); await js(`$('spin').click();document.querySelectorAll('#duels input').forEach(i=>i.checked=i.value==='parry')`); await tap('#setup-form button[type=submit]');
   await until(`document.body.dataset.screen==='hud'`); await sleep(1100);
   await move('e2', 'e4'); await until(`viewSide==='b'`); await sleep(1300); await move('d7', 'd5'); await until(`viewSide==='w'`); await sleep(1300); await move('e4', 'd5');
   await until(`$('clash').open`); assert.equal(await js('state.board[27]'), 'P', 'The capture stands before the duel'); await tap('#clash-skip');
   await until(`!$('clash').open&&viewSide==='b'`);
   const set = fen => js(`matchId++;state=Chess.position('${fen}');moves=Chess.legal(state);past=[];played=[];result='';lastMove=null;$('record').replaceChildren();match.chaos=match.spin=match.busy=false;Scene.sync(state.board);look('w',true);paint()`);
   await set('4k3/P7/8/8/8/8/8/R3K2R w KQ - 0 1'); await sleep(200); await move('a7', 'a8'); await until(`$('promotion').open`); await tap('#promotion button[value=n]'); await sleep(200);
-  assert.equal(await js('state.board[0]'), 'N', 'Promotion choice');
-  await set('4k3/8/8/3pP3/8/8/8/R3K2R w KQ d6 0 1'); await sleep(200); await move('e5', 'd6'); await sleep(800);
+  assert.equal(await js('state.board[0]'), 'N', 'Promotion choice'); await until('Fight.open'); await sleep(500); await tap('#fight-view'); await until('!Fight.open');
+  await set('4k3/8/8/3pP3/8/8/8/R3K2R w KQ d6 0 1'); await sleep(200); await move('e5', 'd6'); await until(`$('fight').open&&$('fight').dataset.phase==='race'`);
+  // Two people, one phone: a wrong press stuns Black, then Black still finishes first.
+  assert.equal(await js(`[...document.querySelectorAll('#fight .pad button')].every(b=>{const r=b.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.width>=36&&b.contains(t)})`), true, 'Both pads are reachable');
+  const wrong = await js(`Object.keys(Fight.signs).find(s=>s!==${nextSign('b', 3)})`); await tap(`#fight-b [data-sign=${wrong}]`); await until(`$('fight-b').classList.contains('stunned')`); await until(`!$('fight-b').classList.contains('stunned')`);
+  for (let i = 0; i < 3; i++) await tap(`#fight-b [data-sign=${await js(nextSign('b', 3))}]`);
+  await until(`$('fight').dataset.phase==='super'`, 1000); assert.equal(await js('state.board[19]'), 'P', 'The capture stands when the defender wins');
+  await until('!Fight.open'); await until('!match.busy'); assert.deepEqual(await js('match.wins'), { w: 0, b: 1 }, 'The faster side wins the fight'); await sleep(500);
   assert.deepEqual(await js('[state.board[27],Scene.stats().pieces]'), ['.', 5], 'En passant removes the pawn on screen too');
   await set('4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1'); await sleep(200); await move('e1', 'g1'); await sleep(200);
   assert.equal(await js(`state.board.slice(60).join('')`), '.RK.', 'Castling');
@@ -210,6 +222,19 @@ async function onlineRules({ js, until, tap }) {
   await js(`hands.data({t:'move',n:1,move:'e7e5'})`); assert.equal(await js('played.map(code).join()'), 'e2e4,e7e5', 'A legal reply is played');
   await js(`play(moves.find(m=>code(m)==='g1f3'))`); await js(`hands.data({t:'hello',moves:['e2e4','e7e5','g1f3','b8c6']})`);
   assert.equal(await js('played.length'), 4, 'A move made while disconnected is kept');
+  // A capture online: the faster time wins, and a reply that arrives during the fight waits its turn.
+  assert.equal(await js(`sent.find(m=>m.t==='start').fights`), 'all', 'The host decides about fights');
+  await sleep(300); await js(`play(moves.find(m=>code(m)==='f3e5'))`); await until(`Fight.open`);
+  for (const junk of [{ n: 'x', i: 1 }, { n: 5, i: 99 }, { n: 5 }]) await js(`hands.data(${JSON.stringify({ t: 'fight', ...junk })})`);
+  await js(`hands.data({t:'fight',n:5,i:3,done:700,out:false});hands.data({t:'move',n:5,move:'c6e5'})`);
+  assert.equal(await js('played.length'), 5, 'The early reply is held');
+  await until(`$('fight').dataset.phase==='super'`); assert.equal(await js(`sent.some(m=>m.t==='fight'&&m.n===5&&m.out)`), true, 'Losing is reported');
+  await tap('#fight-skip'); await until('played.length===6&&Fight.open'); assert.deepEqual(await js('match.wins'), { w: 0, b: 1 });
+  await until(`$('fight').dataset.phase==='race'`);
+  for (let i = 0; i < 4; i++) await tap(`#fight-w [data-sign=${await js(nextSign('w', 4))}]`);
+  assert.equal(await js(`sent.filter(m=>m.t==='fight'&&m.n===6&&m.done).length`), 1, 'My time is sent once');
+  await js(`hands.data({t:'fight',n:6,i:2,done:null,out:true})`); await until(`$('fight').dataset.phase==='super'`, 1000); await tap('#fight-skip'); await until('!match.busy');
+  assert.deepEqual(await js('match.wins'), { w: 1, b: 1 }, 'The faster time wins online');
   await js(`hands.data({t:'resign'})`); await until(`$('result').open`); assert.equal(await js('result'), 'Black resigns');
   await tap('#result-next'); await js(`hands.data({t:'rematch'})`); await until(`!$('result').open&&match.human==='b'&&!played.length`);
   await js('title()'); assert.equal(await js(`location.hash===''&&sent.at(-1).t==='bye'`), true, 'Leaving says goodbye');
@@ -221,16 +246,39 @@ async function menusAndCrowd({ js, tap, until }) {
   for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) { const both = shapes[a].filter((v, i) => v && shapes[b][i]).length, any = shapes[a].filter((v, i) => v || shapes[b][i]).length; assert.ok(both / any < .84, 'Outlines differ: ' + 'pnbrqk'[a] + 'pnbrqk'[b] + ' ' + (both / any).toFixed(2)); }
   const splits = await js(`Array.from({length:12},()=>{Scene.setArena('dojo');return Scene.backing('w')})`);
   assert.ok(new Set(splits).size > 6 && splits.every(v => v > .15 && v < .85), 'The crowd splits differently each match');
-  for (const [button, page] of [['#go-guide', 'guide'], ['#go-concepts', 'concepts'], ['#go-friend', 'friend'], ['#go-quick', 'setup'], ['#go-run', 'run'], ['#go-trials', 'trials']]) {
+  for (const [button, page] of [['#go-guide', 'guide'], ['#go-training', 'training'], ['#go-friend', 'friend'], ['#go-quick', 'setup'], ['#go-run', 'run'], ['#go-trials', 'trials']]) {
     await tap(button); await until(`document.body.dataset.screen==='${page}'`);
     assert.equal(await js(`$('${page}').scrollWidth<=$('${page}').clientWidth`), true, page + ' fits a small phone');
-    if (page === 'concepts') for (let i = 0; i < 3; i++) await js(`(()=>{for(let t=0;t<Concepts.scenes[${i}].length;t+=.1)Concepts.still(${i},t)})()`);
     await js(`document.querySelector('#${page} [data-back]').click()`); await until(`document.body.dataset.screen==='title'`);
   }
 }
 
+// The three views, and a capture fight against the computer with keys.
+async function viewsAndFights({ js, until, tap, move, send }) {
+  const press = async key => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: { ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39 }[key] || key.toUpperCase().charCodeAt(0) }); };
+  const board = `matchId++;rebuild(['e2e4','d7d5']);match.busy=false;Scene.sync(state.board);paint()`;
+  await js(`progress.fought=true;begin({mode:'quick',foe:sparring[0],human:'w',arena:'neon',again:true})`); await until(`document.body.dataset.screen==='hud'`, 6000); await js('openSettings()');
+  for (const [view, flat] of [['flat', true], ['voxel', false], ['fine', false]]) {
+    await tap(`#pick-view [value=${view}]`); await sleep(1300);
+    assert.equal(await js(`document.body.classList.contains('flat')`), flat, view + ' view is on');
+    if (!flat) { assert.deepEqual(await js(mispicked(view === 'fine' ? [.15, .4] : [.4])), [], view + ' picks the square under the pointer'); await js(`$('settings').close()`); assert.equal(await js(boardFits), true, view + ' board fits'); await js('openSettings()'); }
+  }
+  assert.equal(await js(`JSON.parse(localStorage.getItem('yab-chess-ultimate')).settings.fine`), true, 'The view is remembered');
+  await tap('#pick-fights [value=big]'); await js(`$('settings').close();${board}`); await sleep(900);
+  await move('e4', 'd5'); await sleep(300); assert.equal(await js('played.length>2&&!Fight.open'), true, 'Pawn fights can be skipped');
+  await js(`progress.settings.fights='all';${board}`); await sleep(900); await move('e4', 'd5'); await until(`$('fight').dataset.phase==='race'`);
+  const keyFor = { U: 'ArrowUp', D: 'ArrowDown', L: 'ArrowLeft', R: 'ArrowRight', T: 'i', X: 'k', S: 'j', O: 'l' }, score = await js('match.score');
+  for (let i = 0; i < 3; i++) await press(keyFor[await js(nextSign('w', 3))]);
+  await until(`$('fight').dataset.phase==='super'`, 1000); assert.equal(await js('played.length'), 3, 'The computer waits for the fight'); await until('!Fight.open');
+  assert.ok(await js('match.score') >= score + 100, 'Winning a fight scores'); await until('played.length===4');
+  await until('!match.busy'); if (await js('Fight.open')) await tap('#fight-skip');
+  // Every fighter, super and exit draws, in every arena.
+  await js(`(()=>{const v=document.createElement('canvas');let n=0;for(const hero of 'PNBRQKpnbrqk')for(const clean of [true,false]){const foe=hero<'a'?'pnbrq'[n%5]:'PNBRQ'[n%5],s={hero,foe,clean,mirror:n%2>0,quick:n%3===0,arena:['dojo','neon','clock','void'][n%4],seed:n++,edge:n%2*40};for(let t=0;t<Fighters.superTime(s);t+=.15)Fighters.paint(v,s.edge,t,n%4===0,()=>Fighters.superMove(s,t))}})()`);
+  return js(`(async()=>{const s=Chess.position('4k3/8/8/3q4/8/4N3/8/4K3 w - - 0 1'),m=Chess.legal(s).find(x=>code(x)==='e3d5');Scene.playMove(s.board,m);const f=[];let l=performance.now();for(let i=0;i<60;i++){await new Promise(requestAnimationFrame);const n=performance.now();f.push(n-l);l=n}f.sort((a,b)=>a-b);return {medianFrameMs:+f[30].toFixed(1),slowFrameMs:+f[56].toFixed(1),quality:Scene.stats().quality}})()`);
+}
+
 async function computerAndKeyboard({ js, until, send }) {
-  await js(`progress.settings.flat=true;applySettings()`);
+  await js(`progress.settings.flat=true;progress.settings.fights='off';applySettings()`);
   // A fast mover must never make the computer reply twice.
   await js(`begin({mode:'quick',foe:sparring[0],human:'w',arena:'neon',again:true})`); await until(`document.body.dataset.screen==='hud'`, 6000);
   const steady = await js(`(async()=>{let turns=0;const end=performance.now()+6000;while(performance.now()<end&&!result&&turns<8){if(state.side==='w'){play(moves[0]);turns++}await new Promise(r=>setTimeout(r,5))}await new Promise(r=>setTimeout(r,700));return {turns,played:played.length,mode:state.side}})()`);
@@ -244,11 +292,11 @@ async function computerAndKeyboard({ js, until, send }) {
   assert.match(await js(`cells[36].getAttribute('aria-label')`), /^e4, White pawn/);
 }
 
-const [desktop, phone] = await Promise.all([
-  session(1366, 768, false, crownRun), session(390, 844, true, crownRun),
+const [desktop, phone, deluxe] = await Promise.all([
+  session(1366, 768, false, crownRun), session(390, 844, true, crownRun), session(1280, 720, false, viewsAndFights),
   session(360, 640, true, dojoTrials), session(844, 390, true, twoPlayers), session(1100, 760, false, computerAndKeyboard),
   session(1000, 700, false, onlineRules), session(320, 568, true, menusAndCrowd)
 ]);
-for (const sample of [desktop, phone]) assert.ok(sample.medianFrameMs < 40, 'Captures stay smooth: ' + sample.medianFrameMs + ' ms');
-console.log('Crown Run, trials, two players, duels, special moves, clocks, saves, keyboard, online rules, menus and crowd passed.');
-console.log(JSON.stringify({ desktop, phone }));
+for (const sample of [desktop, phone, deluxe]) assert.ok(sample.medianFrameMs < 40, 'Captures stay smooth: ' + sample.medianFrameMs + ' ms');
+console.log('Crown Run, trials, two players, views, fights, duels, special moves, clocks, saves, keyboard, online rules, menus and crowd passed.');
+console.log(JSON.stringify({ desktop, phone, deluxe }));

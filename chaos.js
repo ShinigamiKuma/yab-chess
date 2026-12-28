@@ -37,9 +37,8 @@ function pickDuel() {
 }
 
 // `level` is 0 when a person plays Black. `done` receives the winning side, or '' if skipped.
-function startClash({ attacker, piece, taken, level, done }) {
+function startClash({ attacker, piece, taken, level, done, game = pickDuel() }) {
   const defender = Chess.other(attacker);
-  const game = pickDuel();
   clash = {
     game, attacker, level, done, piece: { [attacker]: piece, [defender]: taken }, points: clashPoints[taken.toLowerCase()],
     phase: clashTaught.has(game) ? 'count' : 'ready', timer: 1500, clock: 0, stop: 0,

@@ -10,6 +10,7 @@
   <script defer src="engine.js"></script>
   <script defer src="arena.js"></script>
   <script defer src="voxels.js"></script>
+  <script defer src="sculpt.js"></script>
   <script defer src="audio.js"></script>
   <script defer src="scene.js"></script>
   <script defer src="cast.js"></script>
@@ -17,7 +18,8 @@
   <script defer src="clash-art.js"></script>
   <script defer src="relay.js"></script>
   <script defer src="chaos.js"></script>
-  <script defer src="concepts.js"></script>
+  <script defer src="fighters.js"></script>
+  <script defer src="fight.js"></script>
   <script defer src="online.js"></script>
   <script defer src="game.js"></script>
 </head>
@@ -34,7 +36,7 @@
       <button class="big" id="go-trials"><b>Dojo Trials</b><small id="trials-note"></small></button>
       <button class="big" id="go-quick"><b>Quick Match</b><small>Any opponent, any clock</small></button>
       <button class="big" id="go-friend"><b>Play a Friend</b><small>Online or on one screen</small></button>
-      <button class="big slim" id="go-concepts"><span>Fight Cam concepts <em>Preview</em></span></button>
+      <button class="big slim" id="go-training"><span>Fight Training <em>New</em></span></button>
       <div class="pair"><button class="big slim" id="go-guide">How to play</button><button class="big slim" id="go-settings">Settings</button></div>
     </nav>
   </main>
@@ -59,7 +61,8 @@
       <article><h3>Dojo Trials</h3><p>Twenty short puzzles. Each one asks for a single idea, like “win the queen” or “checkmate in 2”. Solve it first try for three stars. Hints are there if you get stuck.</p><small>Good for learning. One minute each.</small><button id="guide-trials">Play Dojo Trials</button></article>
       <article><h3>Quick Match</h3><p>One fight, your rules. Choose the opponent, your side, the arena and a clock. Nothing you do here changes your Crown Run.</p><small>You against the computer.</small><button id="guide-quick">Set up a Quick Match</button></article>
       <article><h3>Play a Friend</h3><p>Online, each of you on your own device: send a link and play. Or share one screen and take turns.</p><small>You against a real person.</small><button id="guide-friend">Play a Friend</button></article>
-      <article class="wide"><h3>Chaos Mode</h3><p>A switch inside Quick Match and one-screen games. Every capture starts a few seconds of reflex action: time a <b>Parry</b>, mash a <b>Tap Sprint</b>, or repeat a <b>Memory Relay</b>. Winning earns crowd points. The capture itself always stands.</p></article>
+      <article class="hot wide"><h3>Fight Cam</h3><p>Captures cut to a brawl. Both fighters get the same row of symbols, like ▲ ✕ ◀ ■. Enter it first and your piece lands its super move. You win crowd points, but the capture always stands. Reaching the far end and checkmate get their own scenes. Choose how often fights happen in Settings.</p><button id="guide-training">Practice fighting</button></article>
+      <article class="wide"><h3>Chaos Mode</h3><p>A switch inside Quick Match and one-screen games that mixes in more mini games: time a <b>Parry</b>, mash a <b>Tap Sprint</b>, or repeat a <b>Memory Relay</b>. Each capture picks one at random.</p></article>
     </div>
     <h3>The pieces</h3>
     <ul class="pieces" id="guide-pieces"></ul>
@@ -93,13 +96,16 @@
     </div>
   </section>
 
-  <section class="screen sheet" id="concepts" aria-labelledby="concepts-title">
-    <header><button class="back" data-back aria-label="Back to menu">‹</button><h2 id="concepts-title">Fight Cam concepts</h2></header>
-    <p class="lead">Three looks at where captures could go next. These are previews. They are not in real matches yet.</p>
-    <div class="tabs" id="concept-tabs"></div>
-    <canvas id="concept-view" role="img" aria-label="Animated fight concept"></canvas>
-    <p id="concept-note" aria-live="polite"></p>
-    <button id="concept-hold">Pause</button>
+  <section class="screen sheet" id="training" aria-labelledby="training-title">
+    <header><button class="back" data-back aria-label="Back to menu">‹</button><h2 id="training-title">Fight Training</h2></header>
+    <p class="lead">In a match, every capture starts a fight. Enter the row of symbols before your rival does and your piece lands its super.</p>
+    <form id="training-form">
+      <fieldset><legend>Your fighter</legend><div class="pick row" id="pick-fighter"></div></fieldset>
+      <fieldset><legend>Rival speed</legend><div class="pick row three"><label><input type="radio" name="skill" value="0" checked><span>Easy</span></label><label><input type="radio" name="skill" value="0.5"><span>Medium</span></label><label><input type="radio" name="skill" value="1"><span>Hard</span></label></div></fieldset>
+      <p id="training-note" role="status"></p>
+      <button class="big hot" type="submit"><b>Fight!</b></button>
+      <div class="pair" id="scenes"><button type="button" id="see-storm">See a promotion</button><button type="button" id="see-finish">See a checkmate</button></div>
+    </form>
   </section>
 
   <section class="screen sheet" id="setup" aria-labelledby="setup-title">
@@ -111,9 +117,9 @@
       <fieldset><legend>Clock</legend><div class="pick row" id="pick-clock"><label><input type="radio" name="clock" value="0" checked><span>None</span></label><label><input type="radio" name="clock" value="180"><span>3 min</span></label><label><input type="radio" name="clock" value="600"><span>10 min</span></label><label><input type="radio" name="clock" value="1800"><span>30 min</span></label></div></fieldset>
       <fieldset class="only-local"><legend>Between turns</legend><label class="check"><input type="checkbox" id="spin"> Turn the board to face each player</label></fieldset>
       <fieldset id="duels"><legend>Chaos Mode</legend>
-        <p>Every capture starts a quick reflex duel for crowd points. The chess is never changed.</p>
+        <p>Mixes more mini games in with the fights. The chess is never changed.</p>
         <button type="button" id="chaos" aria-pressed="false">Chaos Mode: off</button>
-        <label class="check"><input type="checkbox" value="parry" checked> Parry</label><label class="check"><input type="checkbox" value="sprint" checked> Tap Sprint</label><label class="check"><input type="checkbox" value="memory"> Memory Relay</label>
+        <label class="check"><input type="checkbox" value="combo" checked> Combo Fight</label><label class="check"><input type="checkbox" value="parry" checked> Parry</label><label class="check"><input type="checkbox" value="sprint" checked> Tap Sprint</label><label class="check"><input type="checkbox" value="memory"> Memory Relay</label>
         <p id="duels-note" role="status">Each capture picks one at random.</p>
       </fieldset>
       <button class="big hot" type="submit"><b>Start match</b></button>
@@ -159,17 +165,25 @@
   <dialog id="promotion" aria-labelledby="promotion-title"><form method="dialog"><h2 id="promotion-title">Promote your pawn</h2><div class="choices" id="promotion-choices"></div></form></dialog>
   <dialog id="paused" aria-labelledby="paused-title"><form method="dialog"><h2 id="paused-title">Paused</h2><button class="big hot" value="resume" autofocus><b>Resume</b></button><button class="big" value="settings"><b>Settings</b></button><button class="big" value="restart" id="restart"><b>Restart</b></button><button class="big" value="resign" id="resign"><b>Resign</b></button><button class="big" value="quit"><b>Main menu</b><small id="quit-note">Your match is saved</small></button></form></dialog>
   <dialog id="settings" aria-labelledby="settings-title"><form method="dialog"><h2 id="settings-title">Settings</h2>
+    <h3 id="view-label">Board view</h3><div class="pick row three" id="pick-view" role="radiogroup" aria-labelledby="view-label"><label><input type="radio" name="view" value="flat"><span><b>2D</b><small>Calm and clear</small></span></label><label><input type="radio" name="view" value="voxel"><span><b>3D</b><small>Arcade blocks</small></span></label><label><input type="radio" name="view" value="fine"><span><b>Deluxe 3D</b><small>Sculpted</small></span></label></div>
+    <h3 id="fights-label">Capture fights</h3><div class="pick row three" id="pick-fights" role="radiogroup" aria-labelledby="fights-label"><label><input type="radio" name="fights" value="all"><span>Every capture</span></label><label><input type="radio" name="fights" value="big"><span>Skip pawns</span></label><label><input type="radio" name="fights" value="off"><span>Off</span></label></div>
     <label class="check"><input type="checkbox" data-setting="music"> Music</label>
     <label class="check"><input type="checkbox" data-setting="effects"> Sound effects</label>
     <label class="check"><input type="checkbox" data-setting="dots"> Show legal moves</label>
     <label class="check"><input type="checkbox" data-setting="calm"> Calm effects <small>No shake, slow motion or flashes</small></label>
     <label class="check"><input type="checkbox" data-setting="scan"> Arcade scanlines</label>
-    <label class="check"><input type="checkbox" data-setting="flat"> Flat 2D board <small>Clearest view, lightest on battery</small></label>
     <h3>Piece sets</h3><div class="pick row" id="pick-skin"></div>
     <button class="big hot" value="done"><b>Done</b></button></form></dialog>
   <dialog id="result" aria-labelledby="result-title"><canvas id="result-mark"></canvas><h2 id="result-title"></h2><canvas class="face" id="result-face"></canvas><blockquote id="result-line"></blockquote><dl id="result-score"></dl><p id="result-unlock"></p><div class="choices"><button class="big hot" id="result-next"><b></b></button><button class="big" id="result-replay"><b>Watch replay</b></button><button class="big" id="result-menu"><b>Main menu</b></button></div></dialog>
   <dialog id="ask" aria-labelledby="ask-text"><form method="dialog"><p id="ask-text"></p><div class="choices"><button class="big hot" value="yes"><b>Yes</b></button><button class="big" value="no" autofocus><b>No</b></button></div></form></dialog>
 
+  <dialog id="fight" class="fight" aria-label="Capture fight" tabindex="-1">
+    <canvas id="fight-view" aria-hidden="true"></canvas>
+    <p id="fight-help"></p>
+    <div class="corner" id="fight-b"><ol class="inputs"></ol><div class="pad"></div></div>
+    <div class="corner" id="fight-w"><ol class="inputs"></ol><div class="pad"></div></div>
+    <button type="button" id="fight-skip">Skip</button>
+  </dialog>
   <dialog id="clash" class="clash" aria-label="Capture clash" tabindex="-1">
     <canvas id="clash-canvas" aria-hidden="true"></canvas>
     <div class="clash-side clash-black" id="clash-b"><span></span><strong></strong><p></p></div>

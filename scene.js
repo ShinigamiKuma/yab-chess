@@ -21,6 +21,9 @@ const Scene = (() => {
   let options = { calm: false, reflect: true, scan: false };
   let dragged = null, quality = 0, slowFrames = 0, countedFrames = 0, drawn = 0;
   const insets = { top: 0, bottom: 0, left: 0, right: 0 };
+  // Deluxe view: sculpted, polished pieces that stand up in a lower, moving camera.
+  let fine = false, leanX = 0, wantX = 0;
+  const debris = {};
   const camera = { yaw: 0, pitch: .95, dist: 16, x: 0, y: 0, z: 0, sx: 0, sy: 0, mode: 'title', turn: 0 };
   let view, inverse, eye = [0, 10, 10];
 
@@ -65,17 +68,17 @@ const Scene = (() => {
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec3 c; layout(location=3) in vec3 e;
 ${instanced ? 'layout(location=4) in vec3 ip; layout(location=5) in vec3 is; layout(location=6) in vec2 ir; layout(location=7) in vec4 ic;' : 'uniform mat4 M;'}
 uniform mat4 V, L; uniform vec3 pal[4]; uniform float flip;
-out vec3 w, nn, cc; out vec2 ex; out vec4 sh;
+out vec3 w, nn, cc; out vec3 ex; out vec4 sh;
 void main(){
 ${instanced ? `float a=cos(ir.x),b=sin(ir.x),g=cos(ir.y),h=sin(ir.y);
   mat3 R=mat3(a,0.,-b, b*h,g,a*h, b*g,-h,a*g);
-  vec4 q=vec4(R*(p*is)+ip,1.); nn=R*n; cc=ic.rgb; ex=vec2(1.,ic.a);`
-    : `vec4 q=M*vec4(p,1.); nn=mat3(M)*n; int m=int(e.z+.5); cc=m==0?c:pal[m-1]*c; ex=e.xy;`}
+  vec4 q=vec4(R*(p*is)+ip,1.); nn=R*n; cc=ic.rgb; ex=vec3(1.,ic.a,0.);`
+    : `vec4 q=M*vec4(p,1.); nn=mat3(M)*n; int m=int(e.z+.5); cc=m==0?c:pal[m-1]*c; ex=e;`}
   w=q.xyz; sh=L*q; q.y*=flip; gl_Position=V*q;
 }`;
   const lighting = `
-uniform vec3 eye, sunDir, sun, ambient, ground, rim, fog; uniform vec4 flash; uniform vec3 flashC; uniform sampler2DShadow shadow; uniform float fogFar;
-in vec3 w, nn, cc; in vec2 ex; in vec4 sh; out vec4 o;
+uniform vec3 eye, sunDir, sun, ambient, ground, rim, fog; uniform vec4 flash; uniform vec3 flashC; uniform sampler2DShadow shadow; uniform float fogFar, fogNear;
+in vec3 w, nn, cc; in vec3 ex; in vec4 sh; out vec4 o;
 float lit(){ vec3 s=sh.xyz/sh.w*.5+.5; if(s.x<0.||s.y<0.||s.x>1.||s.y>1.||s.z>1.) return 1.; float t=0.; s.z-=.0016;
   for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) t+=texture(shadow,vec3(s.xy+vec2(x,y)/1400.,s.z)); return t/9.; }
 vec3 shade(vec3 base, vec3 n, float ao, float shine){
@@ -85,19 +88,26 @@ vec3 shade(vec3 base, vec3 n, float ao, float shine){
   vec3 col=base*light+sun*pow(max(dot(n,h),0.),42.)*d*shine;
   return col+rim*pow(1.-max(dot(n,v),0.),3.)*.38*ao;
 }
-vec3 haze(vec3 c){ float d=length(w-eye); return mix(c,fog,smoothstep(17.,fogFar,d)); }`;
+vec3 haze(vec3 c){ float d=length(w-eye); return mix(c,fog,smoothstep(fogNear,fogFar,d)); }`;
   const surfaceFragment = head + lighting + `
-uniform vec4 tint; uniform float gone;
-void main(){ vec3 n=normalize(nn); vec3 c=shade(cc,n,ex.x,.5); c=mix(c,cc*1.9,min(ex.y,1.)); c=mix(c,tint.rgb,tint.a);
+uniform vec4 tint; uniform float gloss;
+// Polished pieces reflect a made-up room: a bright window, two colored lamps and a horizon.
+vec3 room(vec3 r){ vec3 c=mix(ground*.5,ambient*1.5,smoothstep(-.4,.7,r.y)); vec3 side=normalize(cross(sunDir,vec3(0.,1.,0.)));
+  c+=sun*2.6*smoothstep(.8,.93,dot(r,sunDir)); c+=sun*.8*smoothstep(.09,.03,abs(r.y-.42)); c+=rim*1.5*smoothstep(.72,.9,dot(r,side)); c+=rim*.8*smoothstep(.8,.92,dot(r,-side)); return c; }
+void main(){ vec3 n=normalize(nn); vec3 c=shade(cc,n,ex.x,.5);
+  if(gloss>.5){ vec3 v=normalize(eye-w); float metal=step(1.5,ex.z)*step(ex.z,3.5), rimmed=pow(1.-max(dot(n,v),0.),4.); vec3 seen=room(reflect(-v,n)); c=mix(c*.95+seen*(.045+rimmed*.75),c*.45+seen*cc*1.7+seen*rimmed*.4,metal)*mix(.75,1.,ex.x); }
+   c=mix(c,cc*1.9,min(ex.y,1.)); c=mix(c,tint.rgb,tint.a);
   o=vec4(haze(c),min(1.,ex.y+tint.a*.4)*smoothstep(fogFar*1.15,fogFar*.5,length(w-eye))); }`;
-  const boardFragment = head + lighting.replace('in vec3 w, nn, cc; in vec2 ex;', 'in vec3 w, nn, cc; in vec2 ex; uniform sampler2D marks, letters, mirror; uniform vec2 view; uniform vec3 light, dark, frame, glow; uniform float time, reflect_; uniform vec2 point; uniform vec4 wave[4];') + `
+  const boardFragment = head + lighting.replace('in vec3 w, nn, cc; in vec3 ex;', 'in vec3 w, nn, cc; in vec3 ex; uniform sampler2D marks, letters, mirror; uniform vec2 view; uniform vec3 light, dark, frame, glow; uniform float time, reflect_, polish; uniform vec2 point; uniform vec4 wave[4];') + `
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float soft(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y); }
+float marble(vec2 p){ float n=soft(p*1.3)*.5+soft(p*2.9)*.25+soft(p*6.1)*.125; return smoothstep(.0,.16,abs(sin((p.x+p.y*.6)*2.2+n*9.))); }
 void main(){
   vec2 g=w.xz+4.; vec2 q=floor(g), f=fract(g); bool on=all(greaterThanEqual(q,vec2(0.)))&&all(lessThan(q,vec2(8.)));
   vec3 base, add=vec3(0.); float e=0.;
   if(on){
     bool d=mod(q.x+q.y,2.)>.5; base=d?dark:light;
-    float grainy=hash(floor(vec2(g.x*8.,g.y*8.)))*.08+hash(vec2(floor(g.x*4.)+q.y*9.,q.x))*.07; base*=.9+grainy;
+    float grainy=hash(floor(vec2(g.x*8.,g.y*8.)))*.08+hash(vec2(floor(g.x*4.)+q.y*9.,q.x))*.07; base*=polish>.5?mix(d?1.35:.78,1.,marble(g+q*3.7)):.9+grainy;
     vec2 b=abs(f-.5); float edge=max(b.x,b.y); base*=1.-smoothstep(.47,.5,edge)*.35;
     vec4 m=texelFetch(marks,ivec2(q),0); float box=smoothstep(.40,.43,edge)*(1.-smoothstep(.475,.49,edge)); float r=length(f-.5); float beat=.5+.5*sin(time*5.);
     vec2 px=abs(floor(f*16.)-7.5)/16.;
@@ -111,7 +121,7 @@ void main(){
     if(q==point){ add+=vec3(1.,.95,.7)*(box*.7+.1); }
   } else { base=frame; vec4 t=texture(letters,w.xz/9.24+.5); base=mix(base,glow,t.a*.8); e+=t.a*.12; }
   vec3 c=shade(base,vec3(0.,1.,0.),1.,.25);
-  vec4 r2=texture(mirror,gl_FragCoord.xy/view); float fres=pow(1.-max(normalize(eye-w).y,0.),2.); c+=r2.rgb*(.13+fres*.6)*reflect_;
+  vec4 r2=texture(mirror,gl_FragCoord.xy/view); float fres=pow(1.-max(normalize(eye-w).y,0.),2.); c+=r2.rgb*(.13+polish*.14+fres*.6)*reflect_;
   for(int i=0;i<4;i++){ if(wave[i].w<=0.) continue; float d=length(w.xz-wave[i].xy)-wave[i].z*5.5; float ring=smoothstep(.55,0.,abs(d))*wave[i].w; add+=glow*ring*1.5; e+=ring*.6; }
   o=vec4(haze(c+add),min(1.,e));
 }`;
@@ -119,8 +129,9 @@ void main(){
   const blurFragment = head + `uniform sampler2D a; uniform vec2 step_; uniform float pick; in vec2 u; out vec4 o;
 void main(){ vec3 s=vec3(0.); float k[5]=float[](.227,.194,.121,.054,.016);
   for(int i=-4;i<=4;i++){ vec4 t=texture(a,u+step_*float(i)); vec3 c=pick>.5?t.rgb*(t.a*1.3+smoothstep(.8,1.5,max(t.r,max(t.g,t.b)))*.5):t.rgb; s+=c*k[abs(i)]; } o=vec4(s,1.); }`;
-  const finalFragment = head + `uniform sampler2D a, b, b2; uniform float bloom, split, scan, warm, time; uniform vec2 view; in vec2 u; out vec4 o;
-void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,texture(a,u-d).b);
+  const finalFragment = head + `uniform sampler2D a, b, b2, d; uniform float bloom, split, scan, polish, time; uniform vec2 view; in vec2 u; out vec4 o;
+void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,texture(a,u-s).b);
+  if(polish>.5){ c=mix(c,texture(d,u).rgb,smoothstep(.72,1.,u.y)*.85+smoothstep(.1,0.,u.y)*.5); vec2 p=u-vec2(.22,1.15); float a=atan(p.x,-p.y); c+=vec3(1.,.82,.6)*(.5+.5*sin(a*19.)*sin(a*7.+1.))*smoothstep(1.25,.2,length(p))*.045; }
   c+=(texture(b,u).rgb*.75+texture(b2,u).rgb*.9)*bloom; c*=1.08; c=c*(1.+c*.12)/(1.+c*.42); c=pow(c,vec3(1./2.2));
   float l=dot(c,vec3(.3,.6,.1)); c=mix(vec3(l),c,1.14);
   vec2 q=u-.5; c*=1.-dot(q,q)*.62; if(scan>.5) c*=.9+.1*sin(gl_FragCoord.y*2.1); c+=(fract(sin(dot(u+time,vec2(12.9,78.2)))*43758.5)-.5)*.014; o=vec4(c,1.); }`;
@@ -182,6 +193,8 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
     targets[name] = { fbo, tex, depth: buffer, width, height };
   }
 
+  // Sculpted meshes are only built the first time Deluxe is used.
+  function makeFine() { if (meshes['fine-p']) return; for (const kind of 'pnbrqk') { const made = Sculpt.piece(kind); upload('fine-' + kind, made); debris[kind] = Sculpt.shards(made); } }
   const levels = [1, .82, .66, .5];
   function resize() {
     if (!ready) return;
@@ -200,7 +213,7 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
     targets.multi = { fbo, buffers };
     colorTarget('main', width, height);
     colorTarget('mirror', width >> 1 || 1, height >> 1 || 1, true);
-    for (const [name, shift] of [['b1', 2], ['b2', 2], ['c1', 4], ['c2', 4]]) colorTarget(name, Math.max(1, width >> shift), Math.max(1, height >> shift));
+    for (const [name, shift] of [['b1', 2], ['b2', 2], ['c1', 4], ['c2', 4], ['d1', 2], ['d2', 2]]) colorTarget(name, Math.max(1, width >> shift), Math.max(1, height >> shift));
     aim(true);
   }
 
@@ -254,6 +267,7 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
     gl.drawBuffers([gl.NONE]);
     targets.shadow = { fbo, tex: depth };
     marksDirty = true;
+    if (fine) makeFine();
     ready = true;
     return true;
   }
@@ -392,7 +406,9 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
   // Pieces always face the camera and tip back toward it, so their shape is never seen from above.
   // Their feet stand near the front of the square, which leaves the body centered on it.
   const stand = .24;
-  const tilt = () => Math.max(0, camera.pitch - .35) * .75;
+  const tilt = () => fine ? 0 : Math.max(0, camera.pitch - .35) * .75;
+  // Sculpted pieces hold still while the camera moves. They face the player, with knights turned a little.
+  const facing = piece => piece.yaw + (fine ? (camera.mode === 'black' ? Math.PI : 0) + (piece.kind === 'n' ? -.42 : 0) : camera.yaw);
   const sideOf = letter => letter === letter.toUpperCase() ? 'w' : 'b';
   function addPiece(letter, square) {
     const [x, z] = home(square), side = sideOf(letter);
@@ -434,19 +450,25 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
   // Break a piece into its own voxels.
   function shatter(piece, dx, dz, power) {
     pieces = pieces.filter(other => other !== piece);
-    const colors = skin[piece.side].map(hexColor), c = Math.cos(piece.yaw + camera.yaw), s = Math.sin(piece.yaw + camera.yaw), keep = options.calm ? .3 : quality > 1 ? .5 : 1;
-    for (const [vx, vy, vz, material] of pieceVoxels[piece.kind]) {
+    const colors = skin[piece.side].map(hexColor), c = Math.cos(facing(piece)), s = Math.sin(facing(piece)), keep = options.calm ? .3 : quality > 1 ? .5 : 1;
+    for (const [vx, vy, vz, material] of (fine ? debris : pieceVoxels)[piece.kind]) {
       if (Math.random() > keep) continue;
       const x = vx * c + vz * s, z = -vx * s + vz * c, burst = 1.4 + Math.random() * 2.6 * power;
       bits.push({ x: piece.x + x, y: piece.y + vy, z: piece.z + z, vx: x * 5 * burst + dx * (2 + Math.random() * 5) * power, vy: 1.2 + Math.random() * 4.4 * power + vy, vz: z * 5 * burst + dz * (2 + Math.random() * 5) * power,
-        size: voxelUnit * (.9 + Math.random() * .5), life: 1.5 + Math.random() * 1.6, age: 0, color: colors[material - 1], glow: material === 3 ? .9 : 0, spin: 5 + Math.random() * 8, solid: true });
+        size: (fine ? .075 : voxelUnit) * (.9 + Math.random() * .5), life: 1.5 + Math.random() * 1.6, age: 0, color: colors[material - 1], glow: material === 3 ? .9 : 0, spin: 5 + Math.random() * 8, solid: true });
     }
     if (bits.length > 3200) bits.splice(0, bits.length - 3200);
+  }
+  // Fire that rolls up and turns to smoke.
+  function fireball(x, z, power) {
+    if (options.calm) return;
+    for (let i = 0; i < 34 * power; i++) { const a = Math.random() * 6.283, far = Math.random() * .9 * power, hot = Math.random(); bits.push({ x: x + Math.cos(a) * far * .3, y: .3 + Math.random() * .4, z: z + Math.sin(a) * far * .3, vx: Math.cos(a) * far * 2.2, vy: 1 + Math.random() * 2.4 * power, vz: Math.sin(a) * far * 2.2, size: .13 + Math.random() * .17, life: .35 + Math.random() * .45, age: 0, color: hot > .6 ? [1, .85, .3] : hot > .25 ? [1, .38, .06] : [.75, .1, .03], glow: 1, spin: 5, float: true }); }
+    for (let i = 0; i < 16 * power; i++) { const a = Math.random() * 6.283; bits.push({ x: x + Math.cos(a) * .3, y: .5 + Math.random() * .5, z: z + Math.sin(a) * .3, vx: Math.cos(a) * .7, vy: 1.3 + Math.random() * 1.2, vz: Math.sin(a) * .7, size: .14 + Math.random() * .12, life: .8 + Math.random() * .8, age: 0, color: [.07, .05, .06], glow: 0, spin: 2, float: true }); }
   }
   function say(name, detail) { if (!options.silent && typeof Sound !== 'undefined') Sound.play(name, detail); }
 
   // Show a move that the rules have already accepted. `before` is the board it was played on.
-  async function playMove(before, move, { mate = false, quick = false } = {}) {
+  async function playMove(before, move, { mate = false, quick = false, duel = null } = {}) {
     const held = dragged?.square === move.from ? dragged : null;
     dragged = null;
     sync(before);
@@ -458,6 +480,8 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
     const [tx, tz] = home(move.to), fx = piece.x, fz = piece.z, far = Math.hypot(tx - fx, tz - fz) || 1, dx = (tx - fx) / far, dz = (tz - fz) / far;
     const victim = move.capture === undefined ? null : pieceAt(move.capture), pace = quick ? .45 : 1, kind = piece.kind;
     gaze = [tx / 4, tz / 4];
+    // The fight happens as the attacker rears back, then the board finishes the blow.
+    const brawl = async () => { if (!duel) return true; await duel(); return live(); };
     piece.square = move.to;
     if (victim) victim.square = -1;
     if (!victim) {
@@ -470,7 +494,7 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
       const power = quick ? heavy * .6 : heavy, leap = { p: .5, n: 2.4, b: .25, r: .12, q: 1, k: 1.7 }[kind];
       say('windup', kind);
       await tween(150 * pace, t => { const e = easeOut(t); piece.x = fx - dx * .28 * e; piece.z = fz - dz * .28 * e; piece.y = .22 * e; piece.squash = -.12 * e; piece.roll = Math.sin(t * 40) * .03; victim.roll = Math.sin(t * 50) * .05 * t; });
-      if (!live()) return;
+      if (!live() || !await brawl()) return;
       piece.roll = 0;
       const [sx, sz] = [piece.x, piece.z], spin = kind === 'q' ? Math.PI * 4 : kind === 'n' ? Math.PI * 2 : 0, yaw = piece.yaw;
       if (kind === 'b' || kind === 'q') beams.push({ from: [fx, fz], to: [vx, vz], age: 0, color: hexColor(skin[piece.side][2]) });
@@ -482,7 +506,7 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
       if (!live()) return;
       piece.yaw = yaw; piece.y = 0;
       shatter(victim, dx, dz, power);
-      impact(vx, vz, power); rally(piece.side, power); sparks(vx, .5, vz, options.calm ? 6 : 26, hexColor(skin[piece.side][2]), 5 * power);
+      impact(vx, vz, power); if (!quick) fireball(vx, vz, power); rally(piece.side, power); sparks(vx, .5, vz, options.calm ? 6 : 26, hexColor(skin[piece.side][2]), 5 * power);
       say('smash', power);
       hold = options.calm || quick ? 0 : .05 + power * .045;
       if (!options.calm && !quick && (victim.kind === 'q' || mate)) { slow = .3; slowLeft = .38; }
@@ -497,6 +521,7 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
       rook.z = rz; impact(rx, rz, .45); dust(rx, rz, 16); say('castle');
     }
     if (move.promotion) {
+      if (!victim && !await brawl()) return;
       say('rise');
       await tween(320 * pace, t => { piece.y = t * .9; piece.yaw += .3; piece.glow = t; piece.size = 1 - t * .3; });
       if (!live()) return;
@@ -519,7 +544,7 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
     await tween(options.calm ? 500 : 1300, t => { king.roll = Math.sin(t * 70) * .05 * t; king.y = t * t * .35; king.glow = t * t * .85; if (Math.random() < .3 * t) sparks(king.x, .8, king.z, 2, hexColor(skin[king.side][2]), 2); });
     if (mine !== sequence) return;
     shatter(king, 0, 0, 1.9);
-    impact(king.x, king.z, 1.9, hexColor(skin[winner][2])); sparks(king.x, .8, king.z, options.calm ? 20 : 120, hexColor(skin[winner][2]), 8);
+    fireball(king.x, king.z, 2.2); impact(king.x, king.z, 1.9, hexColor(skin[winner][2])); sparks(king.x, .8, king.z, options.calm ? 20 : 120, hexColor(skin[winner][2]), 8);
     say('smash', 2);
     if (!options.calm) { slow = .22; slowLeft = 1; }
     energy = 3; rally(winner, 3);
@@ -561,8 +586,9 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
     if (camera.mode === 'title') Object.assign(goal, { pitch: canvas.clientWidth < canvas.clientHeight ? .72 : .42, dist: canvas.clientWidth < canvas.clientHeight ? 19 : 15.5, x: 0, y: .6, z: 0, sx: canvas.clientWidth > 900 ? .3 : 0, sy: canvas.clientWidth > 900 ? 0 : .28 });
     else if (camera.mode === 'finish') { const [x, z] = home(camera.square); Object.assign(goal, { pitch: .42, dist: 6.4, x, y: .7, z, sx: 0, sy: 0 }); }
     else {
-      const tall = canvas.clientHeight > canvas.clientWidth, yaw = camera.mode === 'black' ? Math.PI : 0, pitch = tall ? 1.12 : 1;
+      const tall = canvas.clientHeight > canvas.clientWidth, yaw = camera.mode === 'black' ? Math.PI : 0, pitch = fine ? tall ? 1.02 : .9 : tall ? 1.12 : 1;
       Object.assign(goal, { yaw, pitch, x: 0, y: 0, z: 0, ...fit(yaw, pitch) });
+      if (fine) goal.dist *= 1.04;
     }
     if (snap) for (const key of ['pitch', 'dist', 'x', 'y', 'z', 'sx', 'sy', ...(camera.mode === 'title' || camera.mode === 'finish' ? [] : ['yaw'])]) camera[key] = goal[key];
   }
@@ -573,7 +599,8 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
     else if (camera.mode === 'finish') camera.yaw += dt * .6;
     else camera.yaw += Math.atan2(Math.sin(goal.yaw - camera.yaw), Math.cos(goal.yaw - camera.yaw)) * ease;
     for (const key of ['pitch', 'dist', 'x', 'y', 'z', 'sx', 'sy']) camera[key] += (goal[key] - camera[key]) * ease;
-    const calm = options.calm || camera.mode === 'title' || camera.mode === 'finish', drift = calm ? 0 : Math.sin(clock * .25) * .012;
+    const calm = options.calm || camera.mode === 'title' || camera.mode === 'finish', drift = calm ? 0 : fine ? Math.sin(clock * .3) * .03 + leanX * .07 : Math.sin(clock * .25) * .012;
+    leanX += (wantX - leanX) * ease;
     const shake = kick * 1.2, jolt = () => (Math.random() - .5) * shake;
     eye = basis(camera.yaw + drift, camera.pitch, camera.dist, camera.x + jolt(), camera.y + jolt(), camera.z + jolt());
     const target = [camera.x + jolt(), camera.y + jolt(), camera.z + jolt()];
@@ -596,10 +623,10 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
     const [x, z] = at(0), column = Math.floor(x + 4), row = Math.floor(z + 4);
     const square = column >= 0 && column < 8 && row >= 0 && row < 8 ? row * 8 + column : -1;
     const lean = tilt(), back = Math.tan(lean), sx = Math.sin(camera.yaw), sz = Math.cos(camera.yaw);
-    for (let height = 1.1; height > 0; height -= .05) {
+    for (let height = fine ? 1.6 : 1.1; height > 0; height -= .05) {
       // Follow the tipped-back body: higher points sit farther from the camera.
       const [px, pz] = at(height), shift = back * height - stand, hx = px + sx * shift, hz = pz + sz * shift;
-      const found = pieces.find(piece => piece.square >= 0 && height <= (pieceArt[piece.kind].length + 1) * voxelUnit * Math.cos(lean) && Math.hypot(piece.x - hx, piece.z - hz) < (height > .3 ? .34 : .42));
+      const found = pieces.find(piece => piece.square >= 0 && (fine ? height <= Sculpt.heights[piece.kind] && Math.hypot(piece.x - px, piece.z - pz) < (height > .3 ? height > .8 ? .15 : .2 : .36) : height <= (pieceArt[piece.kind].length + 1) * voxelUnit * Math.cos(lean) && Math.hypot(piece.x - hx, piece.z - hz) < (height > .3 ? .34 : .42)));
       if (found) return { square, piece: found.square, high: height };
     }
     return { square, piece: -1, high: 0 };
@@ -623,21 +650,24 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
     if (!p.u.eye) return;
     gl.uniform3fv(p.u.eye, eye); gl.uniform3fv(p.u.sunDir, sunDirection);
     for (const [name, color] of [['sun', look.sun], ['ambient', look.ambient], ['ground', look.ground], ['rim', look.rim], ['fog', look.fog]]) gl.uniform3fv(p.u[name], hexColor(color));
-    gl.uniform4f(p.u.flash, ...flashAt, flash); gl.uniform3fv(p.u.flashC, flashColor); gl.uniform1f(p.u.fogFar, 46);
+    gl.uniform4f(p.u.flash, ...flashAt, flash); gl.uniform3fv(p.u.flashC, flashColor); gl.uniform1f(p.u.fogFar, 46); gl.uniform1f(p.u.fogNear, Math.min(38, Math.max(17, camera.dist + 4)));
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, targets.shadow.tex); gl.uniform1i(p.u.shadow, 0);
     if (p.u.tint) gl.uniform4f(p.u.tint, 0, 0, 0, 0);
+    if (p.u.gloss) gl.uniform1f(p.u.gloss, 0);
   }
   function drawMesh(name) { gl.bindVertexArray(meshes[name].vao); gl.drawElements(gl.TRIANGLES, meshes[name].count, gl.UNSIGNED_INT, 0); }
   function drawPieces(p) {
     let palette = '';
     const upright = Math.min(1, tilt() / .45);
+    if (p.u.gloss) gl.uniform1f(p.u.gloss, fine ? 1 : 0);
     for (const piece of pieces) {
       if (p.u.pal && palette !== piece.side) { gl.uniform3fv(p.u.pal, skin[piece.side].flatMap(hexColor)); palette = piece.side; }
       if (p.u.tint) gl.uniform4f(p.u.tint, 1, .93, .72, Math.min(.9, piece.glow + (piece.square === hover ? .07 : 0)));
       const s = piece.size, wide = s * (1 + piece.squash * .6);
-      gl.uniformMatrix4fv(p.u.M, false, model(piece.x + Math.sin(camera.yaw) * stand * upright, piece.y + piece.lift, piece.z + Math.cos(camera.yaw) * stand * upright, piece.yaw + camera.yaw, piece.pitch - tilt(), piece.roll, wide, s * (1 - piece.squash), wide));
-      drawMesh(piece.kind);
+      gl.uniformMatrix4fv(p.u.M, false, model(piece.x + Math.sin(camera.yaw) * stand * upright, piece.y + piece.lift, piece.z + Math.cos(camera.yaw) * stand * upright, facing(piece), piece.pitch - tilt(), piece.roll, wide, s * (1 - piece.squash), wide));
+      drawMesh((fine ? 'fine-' : '') + piece.kind);
     }
+    if (p.u.gloss) gl.uniform1f(p.u.gloss, 0);
   }
   function drawCubes(count) { gl.bindVertexArray(meshes.cube.vao); gl.drawElementsInstanced(gl.TRIANGLES, meshes.cube.count, gl.UNSIGNED_INT, 0, count); }
   function drawGears(p) {
@@ -697,7 +727,7 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
     if (marksDirty) { gl.bindTexture(gl.TEXTURE_2D, targets.marks); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, marks); marksDirty = false; gl.bindTexture(gl.TEXTURE_2D, targets.shadow.tex); }
     [['marks', targets.marks], ['letters', targets.letters], ['mirror', targets.mirror.tex]].forEach(([name, tex], i) => { gl.activeTexture(gl.TEXTURE1 + i); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(board.u[name], i + 1); });
     for (const name of ['light', 'dark', 'frame', 'glow']) gl.uniform3fv(board.u[name], hexColor(look[name]));
-    gl.uniform2f(board.u.view, width, height); gl.uniform1f(board.u.time, clock); gl.uniform1f(board.u.reflect_, mirrored ? 1 : 0);
+    gl.uniform2f(board.u.view, width, height); gl.uniform1f(board.u.time, clock); gl.uniform1f(board.u.reflect_, mirrored ? 1 : 0); gl.uniform1f(board.u.polish, fine ? 1 : 0);
     const pointed = cursor >= 0 ? cursor : hover;
     gl.uniform2f(board.u.point, pointed >= 0 ? pointed % 8 : -9, pointed >= 0 ? pointed >> 3 : -9);
     gl.uniform4fv(board.u.wave, [0, 1, 2, 3].flatMap(i => waves[i] ? [waves[i].x, waves[i].z, waves[i].age, waves[i].power * Math.max(0, 1 - waves[i].age / .7)] : [0, 0, 0, 0]));
@@ -712,15 +742,15 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.bindVertexArray(null);
     const blur = programs.blur;
     gl.useProgram(blur.handle); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(blur.u.a, 0);
-    for (const [from, to, x, y, first] of [['main', 'b1', 1, 0, 1], ['b1', 'b2', 0, 1, 0], ['b2', 'c1', 1, 0, 0], ['c1', 'c2', 0, 1, 0]]) {
+    for (const [from, to, x, y, first] of [['main', 'b1', 1, 0, 1], ['b1', 'b2', 0, 1, 0], ['b2', 'c1', 1, 0, 0], ['c1', 'c2', 0, 1, 0], ...(fine ? [['main', 'd1', 1, 0, 0], ['d1', 'd2', 0, 1, 0]] : [])]) {
       const target = targets[to];
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo); gl.viewport(0, 0, target.width, target.height); gl.bindTexture(gl.TEXTURE_2D, targets[from].tex);
       gl.uniform2f(blur.u.step_, x * 1.3 / target.width, y * 1.3 / target.height); gl.uniform1f(blur.u.pick, first); gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     const end = programs.final;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, width, height); gl.useProgram(end.handle);
-    [['a', 'main'], ['b', 'b2'], ['b2', 'c2']].forEach(([name, target], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, targets[target].tex); gl.uniform1i(end.u[name], i); });
-    gl.uniform1f(end.u.bloom, look.bloom); gl.uniform1f(end.u.split, aberration); gl.uniform1f(end.u.scan, options.scan ? 1 : 0); gl.uniform1f(end.u.time, clock % 10);
+    [['a', 'main'], ['b', 'b2'], ['b2', 'c2'], ['d', 'd2']].forEach(([name, target], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, targets[target].tex); gl.uniform1i(end.u[name], i); });
+    gl.uniform1f(end.u.bloom, look.bloom); gl.uniform1f(end.u.split, aberration); gl.uniform1f(end.u.scan, options.scan ? 1 : 0); gl.uniform1f(end.u.time, clock % 10); gl.uniform1f(end.u.polish, fine ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     drawn++;
   }
@@ -728,7 +758,7 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
   let frameTime = 0;
   function frame(now) {
     requestAnimationFrame(frame);
-    if (!ready || lost || !targets.main || document.body.classList.contains('flat') || document.querySelector('.clash[open]')) { finish(); last = now; return; }
+    if (!ready || lost || !targets.main || document.body.classList.contains('flat') || document.querySelector('.clash[open],.fight[open]')) { finish(); last = now; return; }
     idle += now - last;
     // Resting scenes run at half speed to save a phone's battery.
     const resting = !tweens.length && !bits.length && energy < .02 && kick < .002;
@@ -775,7 +805,9 @@ void main(){ vec2 d=(u-.5)*split; vec3 c=vec3(texture(a,u+d).r,texture(a,u).g,te
       const p = apply4(view, [fan.x, fan.y + 1.3, fan.z]);
       return p[3] > 0 ? [(p[0] / p[3] * .5 + .5) * canvas.clientWidth, (.5 - p[1] / p[3] * .5) * canvas.clientHeight] : null;
     },
-    setOptions(next) { Object.assign(options, next); },
+    setOptions(next) { Object.assign(options, next); if (next.fine !== undefined && next.fine !== fine) { fine = next.fine; if (fine && ready) makeFine(); aim(true); } },
+    // The deluxe camera leans a little toward the mouse.
+    leanTo(x) { wantX = Math.max(-1, Math.min(1, x)); },
     setInsets(next) { Object.assign(insets, next); aim(false); },
     setHover(square) { hover = square; },
     setMood(next) { mood = next; },
