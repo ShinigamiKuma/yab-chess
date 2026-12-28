@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>YAB Arcade Chess: Crown Run</title>
+  <meta name="claude:search" content="A 3D voxel arcade chess game. Fight ten original opponents, solve twenty chess puzzles, or play two people on one screen. Captured pieces shatter, the crowd reacts, and the music is made in the browser.">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="rules.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="arena.js"></script>
+  <script defer src="voxels.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="scene.js"></script>
+  <script defer src="cast.js"></script>
+  <script defer src="trials.js"></script>
+  <script defer src="clash-art.js"></script>
+  <script defer src="relay.js"></script>
+  <script defer src="chaos.js"></script>
+  <script defer src="concepts.js"></script>
+  <script defer src="online.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body data-screen="title">
+  <canvas id="world" aria-hidden="true"></canvas>
+  <div class="board" id="board" role="group" aria-label="Chessboard"></div>
+  <div class="visually-hidden" id="move-announcement" aria-live="polite" aria-atomic="true"></div>
+
+  <main class="screen" id="title">
+    <div class="logo"><canvas id="logo-top" role="img" aria-label="YAB Chess"></canvas><canvas id="logo-bottom" role="img" aria-label="Crown Run"></canvas></div>
+    <nav class="menu" aria-label="Main menu">
+      <button class="big" id="go-continue" hidden><b>Continue</b><small id="continue-note"></small></button>
+      <button class="big hot" id="go-run"><b>Crown Run</b><small id="run-note"></small></button>
+      <button class="big" id="go-trials"><b>Dojo Trials</b><small id="trials-note"></small></button>
+      <button class="big" id="go-quick"><b>Quick Match</b><small>Any opponent, any clock</small></button>
+      <button class="big" id="go-friend"><b>Play a Friend</b><small>Online or on one screen</small></button>
+      <button class="big slim" id="go-concepts"><span>Fight Cam concepts <em>Preview</em></span></button>
+      <div class="pair"><button class="big slim" id="go-guide">How to play</button><button class="big slim" id="go-settings">Settings</button></div>
+    </nav>
+  </main>
+
+  <section class="screen sheet" id="run" aria-labelledby="run-title">
+    <header><button class="back" data-back aria-label="Back to menu">‹</button><h2 id="run-title">Crown Run</h2></header>
+    <p class="lead">Ten opponents stand between you and the crown. Beat one to reach the next.</p>
+    <ol class="tower" id="tower"></ol>
+  </section>
+
+  <section class="screen sheet" id="trials" aria-labelledby="trials-title">
+    <header><button class="back" data-back aria-label="Back to menu">‹</button><h2 id="trials-title">Dojo Trials</h2></header>
+    <p class="lead">One position, one idea. You play White. Three stars for a first try without a hint.</p>
+    <div id="belts"></div>
+  </section>
+
+  <section class="screen sheet" id="guide" aria-labelledby="guide-title">
+    <header><button class="back" data-back aria-label="Back to menu">‹</button><h2 id="guide-title">How to play</h2></header>
+    <p class="lead">It is real chess: trap the enemy king to win. Pick how you want to fight.</p>
+    <div class="modes">
+      <article class="hot"><h3>Crown Run</h3><p>The adventure. Fight ten opponents, one after another, from a kid with a pigeon to the arcade itself. Each win opens the next fight. Bosses give you new piece sets.</p><small>Start here. You against the computer.</small><button id="guide-run">Play Crown Run</button></article>
+      <article><h3>Dojo Trials</h3><p>Twenty short puzzles. Each one asks for a single idea, like “win the queen” or “checkmate in 2”. Solve it first try for three stars. Hints are there if you get stuck.</p><small>Good for learning. One minute each.</small><button id="guide-trials">Play Dojo Trials</button></article>
+      <article><h3>Quick Match</h3><p>One fight, your rules. Choose the opponent, your side, the arena and a clock. Nothing you do here changes your Crown Run.</p><small>You against the computer.</small><button id="guide-quick">Set up a Quick Match</button></article>
+      <article><h3>Play a Friend</h3><p>Online, each of you on your own device: send a link and play. Or share one screen and take turns.</p><small>You against a real person.</small><button id="guide-friend">Play a Friend</button></article>
+      <article class="wide"><h3>Chaos Mode</h3><p>A switch inside Quick Match and one-screen games. Every capture starts a few seconds of reflex action: time a <b>Parry</b>, mash a <b>Tap Sprint</b>, or repeat a <b>Memory Relay</b>. Winning earns crowd points. The capture itself always stands.</p></article>
+    </div>
+    <h3>The pieces</h3>
+    <ul class="pieces" id="guide-pieces"></ul>
+    <h3>During a fight</h3>
+    <dl class="terms">
+      <dt>Move</dt><dd>Tap a piece, then tap a glowing square. Or drag it. Picking up a piece tells you how it moves.</dd>
+      <dt>Hype</dt><dd>Captures, checks and forks fill the bar. In the Crown Run, 30 hype buys <b>Insight</b>, which shows a strong move, and 45 buys <b>Rewind</b>, which takes back your last turn.</dd>
+      <dt>Combo</dt><dd>Keep attacking on every turn and your points multiply, up to five times.</dd>
+      <dt>The crowd</dt><dd>Fans pick a side at random before every match and wear its color. Your captures make your fans jump and theirs despair. They never change the chess.</dd>
+      <dt>Green and red bar</dt><dd>Who is winning right now. More green is better for you.</dd>
+    </dl>
+  </section>
+
+  <section class="screen sheet" id="friend" aria-labelledby="friend-title">
+    <header><button class="back" data-back aria-label="Back to menu">‹</button><h2 id="friend-title">Play a Friend</h2></header>
+    <div class="modes" id="invited" hidden><article class="hot wide"><h3>You’re invited!</h3><p>A friend is waiting to play chess with you.</p><button id="join-invite">Join the game</button></article></div>
+    <p id="friend-status" role="status"></p>
+    <div class="modes" id="friend-choices">
+      <article class="hot"><h3>Online, two devices</h3>
+        <form id="online-form"><div id="make-online"><p>Make a game, then send your friend the link.</p>
+          <div class="pick row" role="radiogroup" aria-label="Your side"><label><input type="radio" name="friend-side" value="any" checked><span>Random</span></label><label><input type="radio" name="friend-side" value="w"><span>White</span></label><label><input type="radio" name="friend-side" value="b"><span>Black</span></label></div>
+          <button type="submit">Make an online game</button></div></form>
+        <div id="invite" hidden>
+          <div id="invite-web"><label for="invite-link">Send this link to your friend</label><input id="invite-link" readonly><div class="pair"><button type="button" id="copy-link">Copy link</button><button type="button" id="share-link">Share</button></div></div>
+          <p id="invite-file" hidden>You opened the game from a file, so there is no link to send. Your friend can open their own copy and type this code.</p>
+          <p>Game code <b id="invite-code"></b></p><small>Keep this page open. The first person to use the link gets the seat.</small>
+        </div>
+        <form id="join-form"><label for="join-code">Have a code?</label><div class="join"><input id="join-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="120" placeholder="ABCD-2345"><button type="submit">Join</button></div></form>
+      </article>
+      <article><h3>One screen</h3><p>Take turns on the same device. Has clocks and Chaos Mode.</p><button id="go-local">Set up Two Players</button></article>
+    </div>
+  </section>
+
+  <section class="screen sheet" id="concepts" aria-labelledby="concepts-title">
+    <header><button class="back" data-back aria-label="Back to menu">‹</button><h2 id="concepts-title">Fight Cam concepts</h2></header>
+    <p class="lead">Three looks at where captures could go next. These are previews. They are not in real matches yet.</p>
+    <div class="tabs" id="concept-tabs"></div>
+    <canvas id="concept-view" role="img" aria-label="Animated fight concept"></canvas>
+    <p id="concept-note" aria-live="polite"></p>
+    <button id="concept-hold">Pause</button>
+  </section>
+
+  <section class="screen sheet" id="setup" aria-labelledby="setup-title">
+    <header><button class="back" data-back aria-label="Back to menu">‹</button><h2 id="setup-title"></h2></header>
+    <form id="setup-form">
+      <fieldset class="only-cpu"><legend>Opponent</legend><div class="pick" id="pick-foe"></div></fieldset>
+      <fieldset class="only-cpu"><legend>Your side</legend><div class="pick row" id="pick-side"><label><input type="radio" name="side" value="w" checked><span>White</span></label><label><input type="radio" name="side" value="b"><span>Black</span></label></div></fieldset>
+      <fieldset><legend>Arena</legend><div class="pick row" id="pick-arena"></div></fieldset>
+      <fieldset><legend>Clock</legend><div class="pick row" id="pick-clock"><label><input type="radio" name="clock" value="0" checked><span>None</span></label><label><input type="radio" name="clock" value="180"><span>3 min</span></label><label><input type="radio" name="clock" value="600"><span>10 min</span></label><label><input type="radio" name="clock" value="1800"><span>30 min</span></label></div></fieldset>
+      <fieldset class="only-local"><legend>Between turns</legend><label class="check"><input type="checkbox" id="spin"> Turn the board to face each player</label></fieldset>
+      <fieldset id="duels"><legend>Chaos Mode</legend>
+        <p>Every capture starts a quick reflex duel for crowd points. The chess is never changed.</p>
+        <button type="button" id="chaos" aria-pressed="false">Chaos Mode: off</button>
+        <label class="check"><input type="checkbox" value="parry" checked> Parry</label><label class="check"><input type="checkbox" value="sprint" checked> Tap Sprint</label><label class="check"><input type="checkbox" value="memory"> Memory Relay</label>
+        <p id="duels-note" role="status">Each capture picks one at random.</p>
+      </fieldset>
+      <button class="big hot" type="submit"><b>Start match</b></button>
+    </form>
+  </section>
+
+  <section class="screen" id="versus" aria-live="polite">
+    <div class="fighter left"><canvas id="versus-you"></canvas><strong>YOU</strong><span id="versus-rank"></span></div>
+    <canvas id="versus-mark" role="img" aria-label="versus"></canvas>
+    <div class="fighter right"><canvas id="versus-foe"></canvas><strong id="versus-name"></strong><span id="versus-title"></span></div>
+    <blockquote id="versus-line"></blockquote>
+  </section>
+
+  <section class="hud" id="hud" aria-label="Match">
+    <div class="panel foe" id="foe-panel">
+      <canvas class="face" id="foe-face"></canvas>
+      <div class="who"><strong id="foe-name"></strong><span id="foe-title"></span><div class="taken" id="foe-taken"></div></div>
+      <output class="clock" id="foe-clock" aria-live="off"></output>
+      <button class="icon" id="pause" aria-label="Pause menu">❚❚</button>
+      <div class="bubble" id="bubble" role="status"></div>
+    </div>
+    <div class="panel me" id="my-panel">
+      <div class="momentum" id="momentum" role="img" aria-label="Crowd favor"><i></i></div>
+      <canvas class="face" id="my-face"></canvas>
+      <div class="who"><strong id="my-name">YOU</strong><span id="status" role="status"></span><div class="taken" id="my-taken"></div></div>
+      <output class="clock" id="my-clock" aria-live="off"></output>
+      <div class="score" id="score-box"><b id="score">0</b><span id="combo"></span></div>
+      <div class="hype" id="hype-box"><span>HYPE</span><i id="hype" role="progressbar" aria-label="Hype" aria-valuemin="0" aria-valuemax="100"><b></b></i></div>
+      <div class="powers">
+        <button id="insight"><b>Insight</b><small>Show a strong move</small></button>
+        <button id="rewind"><b>Rewind</b><small>Take back a turn</small></button>
+        <button id="claim" hidden><b>Claim draw</b></button>
+        <button id="retry" hidden><b>Retry</b></button>
+        <button id="next" hidden><b>Next trial</b></button>
+        <button id="leave" hidden><b>All trials</b></button>
+      </div>
+    </div>
+    <div class="panel log" id="log-panel"><h2>Moves</h2><ol id="record" aria-label="Moves" tabindex="0"></ol></div>
+  </section>
+  <div id="callouts" aria-hidden="true"></div>
+  <button id="stop-replay" class="big slim" hidden>Stop replay</button>
+
+  <dialog id="promotion" aria-labelledby="promotion-title"><form method="dialog"><h2 id="promotion-title">Promote your pawn</h2><div class="choices" id="promotion-choices"></div></form></dialog>
+  <dialog id="paused" aria-labelledby="paused-title"><form method="dialog"><h2 id="paused-title">Paused</h2><button class="big hot" value="resume" autofocus><b>Resume</b></button><button class="big" value="settings"><b>Settings</b></button><button class="big" value="restart" id="restart"><b>Restart</b></button><button class="big" value="resign" id="resign"><b>Resign</b></button><button class="big" value="quit"><b>Main menu</b><small id="quit-note">Your match is saved</small></button></form></dialog>
+  <dialog id="settings" aria-labelledby="settings-title"><form method="dialog"><h2 id="settings-title">Settings</h2>
+    <label class="check"><input type="checkbox" data-setting="music"> Music</label>
+    <label class="check"><input type="checkbox" data-setting="effects"> Sound effects</label>
+    <label class="check"><input type="checkbox" data-setting="dots"> Show legal moves</label>
+    <label class="check"><input type="checkbox" data-setting="calm"> Calm effects <small>No shake, slow motion or flashes</small></label>
+    <label class="check"><input type="checkbox" data-setting="scan"> Arcade scanlines</label>
+    <label class="check"><input type="checkbox" data-setting="flat"> Flat 2D board <small>Clearest view, lightest on battery</small></label>
+    <h3>Piece sets</h3><div class="pick row" id="pick-skin"></div>
+    <button class="big hot" value="done"><b>Done</b></button></form></dialog>
+  <dialog id="result" aria-labelledby="result-title"><canvas id="result-mark"></canvas><h2 id="result-title"></h2><canvas class="face" id="result-face"></canvas><blockquote id="result-line"></blockquote><dl id="result-score"></dl><p id="result-unlock"></p><div class="choices"><button class="big hot" id="result-next"><b></b></button><button class="big" id="result-replay"><b>Watch replay</b></button><button class="big" id="result-menu"><b>Main menu</b></button></div></dialog>
+  <dialog id="ask" aria-labelledby="ask-text"><form method="dialog"><p id="ask-text"></p><div class="choices"><button class="big hot" value="yes"><b>Yes</b></button><button class="big" value="no" autofocus><b>No</b></button></div></form></dialog>
+
+  <dialog id="clash" class="clash" aria-label="Capture clash" tabindex="-1">
+    <canvas id="clash-canvas" aria-hidden="true"></canvas>
+    <div class="clash-side clash-black" id="clash-b"><span></span><strong></strong><p></p></div>
+    <div class="relay-pad relay-black" id="relay-b" hidden></div>
+    <div class="relay-pad" id="relay-w" hidden></div>
+    <button id="clash-skip" aria-label="Skip duel">Skip</button>
+    <div class="clash-side" id="clash-w"><span></span><strong></strong><p></p></div>
+  </dialog>
+</body>
+</html>
