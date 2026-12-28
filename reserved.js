@@ -1,0 +1,6 @@
+// Nicknames that belong to one person each. Made by Game-Kit/family-names.mjs. Safe to publish: the codes are not here.
+const reserved = [
+  {"name":"YOGI BEAR","key":"BG41oYlwn5ZSMoOhNjOcoEfNe2XzPtf2gCbD+EU67EF9j/XLdIS8xE+xsqCTwT7uNetWcJDkUxKkPuYT0OQMXkI=","salt":"3EUKDpDsCjr42fetsJeJ5g==","iv":"IqYF9LfMYz7TDlYw","shut":"c3Rgl6uM0olPBc/9rqzAoFSNSlb32sa8kBHfkha3RJMtQFAghC2Sh3PvIeXiIUT3MGk+AMr/BXWpB4lPJ0nzIO3vYo3LFknKTUa4WXuTO9Su/sZMGO+IKmorEvkhPfHJrShmxEsa+YO5nTEqI43zIpUK++X1p6PTqX21Gxo3cOXQeJJtm29uDkbuBDyuTazNI0/EFNC5m3Kp2w=="},
+  {"name":"CRI BO","key":"BFMgSOs/AuwULwTXF6Jglkjll8sDSYi/TxYy1GWD0eRhKfEyMl1bNobqZogCl2ms1kJmS7NZv7SC+FWOsYboiEQ=","salt":"S0XzX+H6KVpCqMF0hDLqEQ==","iv":"QrJcqT6Z2ZZLFrRJ","shut":"mkRgxpoZ+fZpFFiq/+/Nd7T8cFRdqm6k28c/LF+bKTsE0JBvF+l4wXo1J5uGckFsXf6Pfs5YCNxqCNFhRZ/pHyJc4+Hg6efZ5UThBSPpV7AlkNyXHGvAa4BIJXkEqJME2RYk8rSPq+3V7li6DNabYTs+GhPg30+DMPWMAiTMwXilJMXDk/IY8/N76ETXFD6/y8lze5re/ajyxA=="},
+  {"name":"BEAR HUNTER","key":"BE7/KuKSCjxcfSULGZ3aXmHe5nFDurcsD+rRvC+Qnr51P5BL8dlLPRwK2MKmA6onFCD4cVtbQ2HuQB9LWLTJNss=","salt":"L0a623yZdB6gSfwYCvpcHw==","iv":"YYYKi6XjApHbI3Yy","shut":"ALVXd2CpUBdtExQSpPgzSI03XqLfEhWaLVjp2X+BYF+CVBEWzVo2dgGUHmNLpQFF8QIdAWnNiXHjurceJ0jfR0EP09ehX/Kfy5kXhZJw12pijtYhwIFcvFkzQ9Me5gKi2Wje/X/0frzktpYfxOUnF4comCAkWbmMS4Oj/PyxiFMlPSNqHxTyBbb2wCL1kVfQRXHf1/UHp/cPow=="}
+];

@@ -99,6 +99,13 @@ const Sound = (() => {
     cheer: (t, power = 1) => { hiss(effectBus, t, .5 + power * .4, .1 + power * .07, 1300, 'bandpass'); hiss(effectBus, t + .06, .5 + power * .3, .06 + power * .05, 2600, 'bandpass'); },
     jab: (t, n = 1) => { tone(effectBus, t, 240 + n * 30, 70, .09, .6, 'sine'); hiss(effectBus, t, .06, .5, 3800); tone(effectBus, t + .01, 420 + n * 90, 520 + n * 110, .07, .1); },
     boo: t => { for (let i = 0; i < 5; i++) tone(effectBus, t + i * .03, 150 + i * 11, 92 + i * 7, .75, .05, 'sawtooth', 520); },
+    // One silly noise for each taunt.
+    taunt: (t, i = 0) => {
+      const slide = (at, from, to, length, type = 'square', volume = .16) => tone(effectBus, t + at, from, to, length, volume, type, 2600);
+      [() => { for (let k = 0; k < 5; k++) slide(k * .11, 620 - k * 40, 430 - k * 30, .09); }, () => slide(0, 210, 70, .9, 'sawtooth'), () => { for (let k = 0; k < 3; k++) { slide(k * .26, 500, 820, .12); slide(k * .26 + .12, 820, 460, .13); } },
+        () => { slide(0, 240, 180, .16, 'sawtooth', .22); slide(.2, 300, 200, .22, 'sawtooth', .22); }, () => { for (const at of [0, .13, .34, .47]) slide(at, 380, 760, .07); slide(.6, 420, 980, .2); }, () => { for (let k = 0; k < 4; k++) slide(k * .2, k % 2 ? 300 : 400, k % 2 ? 290 : 390, .05); },
+        () => { for (let k = 0; k < 9; k++) slide(k * .045, 170 + k % 2 * 60, 120, .045, 'sawtooth', .2); }, () => arpeggio([67, 71, 74, 79], .07, .16, .13)][i]?.();
+    },
     blip: (t, pitch = 1) => tone(effectBus, t, 240 * pitch, 260 * pitch, .035, .07)
   };
 

@@ -95,7 +95,7 @@ const Fighters = (() => {
     for (const [tone, w, dx, dy] of [[tones[0], width, 0, 0], [tones[1], width - 2, -.5, -.5], [tones[2], Math.max(1, width - 5), -1.5, -1.5]]) for (let i = 0; i <= length; i += width > 12 ? 2 : 1) { const k = i / (length || 1); disc(tone, mix(x, end[0], k) + dx, mix(y, end[1], k) + dy, w / 2, to); }
     return end;
   }
-  function fighter(letter, { pose, x, up = 0 }, { face = 1, mood = 'mad', white = 0, spin = 0, headless = false, bare = false, scale = 1, ghost = 0, gun = false, solid = '' } = {}) {
+  function fighter(letter, { pose, x, up = 0 }, { face = 1, mood = 'mad', white = 0, spin = 0, headless = false, bare = false, scale = 1, ghost = 0, gun = false, solid = '', blade = null } = {}) {
     const kind = letter.toLowerCase(), b = outfit(letter), f = layer;
     f.setTransform(1, 0, 0, 1, 0, 0); f.clearRect(0, 0, W, H); f.imageSmoothingEnabled = false;
     f.translate(Math.round(x), Math.round(FLOOR - up)); f.scale(face * scale, scale);
@@ -132,6 +132,7 @@ const Fighters = (() => {
       if (kind === 'p') { box(b.cloth[0], neck[0] - 10, hy + 1, 20, 4, f); box(b.cloth[1], neck[0] - 9, hy - 1, 17, 4, f); }
     }
     const hand = arm(shoulder, a1, a2, sleeve, [b.skin[1], b.skin[2]]);
+    if (blade) { const guard = limb(hand, a2, 4, 8, [blade[0], blade[0], blade[1]], f); limb(guard, a2, 23, 5, blade, f); }
     if (gun) { box('#241c2c', hand[0] - 5, hand[1] - 4, 20, 5, f); box('#6d6a80', hand[0] - 4, hand[1] - 4, 18, 2, f); box('#5b3a22', hand[0] - 3, hand[1], 4, 5, f); }
     f.setTransform(1, 0, 0, 1, 0, 0);
     // A dark outline around the whole body, then the body itself.
@@ -182,12 +183,78 @@ const Fighters = (() => {
 
   // Two halves of the crowd that jump for different sides.
   const shirt = side => skins[progress.skin][side][1];
+  // The special guests. Heads are the exact portraits from family.js, one picture pixel to one stage pixel.
+  // Bodies are drawn here in the same 40-wide space, so (22, 33) is just under the first guest's chin.
+  let visit = null;
+  const rim = '#140d1a';
+  function legs(put, hip, foot, left, right, wide, pants, shoe, stride, bare = 0) {
+    for (const [x, step] of [[left, stride], [right, -stride]]) { const lift = Math.max(0, step) * .5; put(rim, x + step - 1, hip, wide + 2, foot - hip + 1 - lift); put(pants, x + step, hip, wide, foot - hip - 3 - lift - bare); if (bare) put('#f0a060', x + step + 1, foot - 3 - lift - bare, wide - 2, bare); put(rim, x + step - 1, foot - 4 - lift, wide + 4, 5); put(shoe, x + step, foot - 3 - lift, wide + 2, 3); put('#ffffff', x + step, foot - 1 - lift, wide + 2, 1); }
+  }
+  const invader = ['.x...x.', '..xxx..', '.x.x.x.', 'xxxxxxx', 'x.x.x.x'];
+  const bodies = [
+    (put, foot, stride, t) => {
+      legs(put, 50, foot, 15, 23, 6, '#c08a4c', '#8f8172', stride);
+      put(rim, 10, 33, 25, 18); put('#f0a060', 11, 34, 23, 14); put('#f7efe4', 15, 32, 15, 18); put('#dccfc0', 27, 34, 3, 16); put('#f0a060', 19, 31, 7, 4);
+      ['#e8362f', '#ff9a2e', '#48b06a', '#2a83c8', '#7a4bc0'].forEach((color, i) => put(color, 19 + i * 2, 39 + i % 2, 2, 3));
+      // The rabbit under one arm.
+      put(rim, 3, 37, 11, 17); put('#33313d', 4, 38, 9, 7); put('#3f3c4a', 5, 45, 7, 8); put(rim, 3, 29, 4, 9); put('#33313d', 4, 30, 2, 9); put(rim, 9, 31, 4, 7); put('#33313d', 10, 32, 2, 7); put('#ff3b3b', 5, 40, 2, 2); put('#ff3b3b', 10, 40, 2, 2); put('#e6b04a', 8, 42, 1, 2); put('#cfa878', 7, 38, 3, 1); put('#cfa878', 8, 47, 1, 1); put('#cfa878', 8, 50, 1, 1); put('#f0a060', 8, 45, 7, 3);
+    },
+    (put, foot, stride, t) => {
+      put('#2a1512', 1, 34, 9, 13); put('#4a241c', 3, 34, 3, 14); put('#2a1512', 28, 27, 8, 21); put('#4a241c', 31, 27, 2, 20);
+      legs(put, 45, foot, 14, 24, 9, '#8fb0c8', '#f4f4f4', stride * .7);
+      put(rim, 15, 32, 18, 14); put('#5a2f22', 17, 33, 14, 12); put('#f0a060', 20, 31, 8, 3); put('#9cbdd4', 16, 45, 16, 3); put('#5f7f98', 16, 45, 16, 1);
+      for (const [x, out] of [[14, -3], [31, 3]]) { put(rim, x - 1, 33, 5, 7); put('#f0a060', x, 34, 3, 6); put('#f0a060', x + out, 38, 3, 5); put('#f0a060', x + (out < 0 ? 0 : -1), 42, 4, 3); } put('#ffd34d', 12, 41, 3, 2);
+    },
+    (put, foot, stride, t) => {
+      put(rim, 7, 34, 26, 15); put('#2f6b3f', 8, 35, 24, 12);
+      legs(put, 47, foot, 13, 22, 7, '#2f6b3f', '#2f7a46', stride, 3);
+      put(rim, 11, 33, 19, 15); put('#f6ead4', 12, 34, 17, 13); put('#f0a060', 18, 32, 6, 3); put('#3d8250', 12, 34, 3, 12); put('#3d8250', 26, 34, 3, 12);
+      put(rim, 0, 36, 13, 6); put('#f0a060', 0, 36, 12, 5); invader.forEach((row, y) => [...row].forEach((dot, x) => { if (dot === 'x') put('#2f7a46', 17 + x, 38 + y, 1, 1); }));
+      put('#f0a060', 28, 38, 4, 7); put(rim, 29, 37, 12, 12); put('#34343c', 30, 38, 10, 10); invader.forEach((row, y) => [...row].forEach((dot, x) => { if (dot === 'x') put(t % 1 < .5 ? '#5fe08a' : '#48c070', 32 + x, 40 + y, 1, 1); }));
+    },
+    (put, foot, stride, t, walking) => {
+      const kick = walking ? 0 : Math.max(0, Math.sin(t * 3.4));
+      put(rim, 7, 38, 18, 9); put('#26262e', 8, 39, 16, 7); put('#ffffff', 9, 39, 1, 7); put('#ffffff', 22, 39, 1, 7);
+      if (walking) legs(put, 45, foot, 9, 17, 5, '#26262e', '#f4f4f4', stride, 6);
+      else { put(rim, 8, 45, 7, foot - 45); put('#f0a060', 9, 45, 5, foot - 48); put(rim, 7, foot - 4, 10, 5); put('#f4f4f4', 8, foot - 3, 8, 3); const y = foot - 5 - kick * 4; put(rim, 16, 45, 7, y - 44); put('#f0a060', 17, 45, 5, y - 45); put(rim, 17 + kick * 4, y - 1, 10, 5); put('#f4f4f4', 18 + kick * 4, y, 8, 3); }
+      const bx = 33 + (walking ? 0 : kick * 3), by = foot - 4 - (walking ? 0 : Math.max(0, Math.sin(t * 3.4 - .7)) * 14); put('ball', bx, by, 5); put('spots', bx, by, t);
+    }
+  ];
+  function guest(i, x, feet, walking, happy, t) {
+    const figure = family[i].figure(); if (!figure) return;
+    const tall = [66, 64, 60, 57][i], hop = happy ? Math.abs(Math.sin(t * 9)) * 7 : walking ? Math.abs(Math.sin(t * 9)) * 2 : 0, left = Math.round(x - 20), top = Math.round(feet - tall - hop), bob = !walking && !happy && Math.sin(t * 2.4) > .4 ? 1 : 0;
+    shadow(x, 15);
+    const put = (color, px, py, w, h) => {
+      if (color === 'ball') { disc(rim, left + px, top + py, w + 1); disc('#ffffff', left + px, top + py, w); }
+      else if (color === 'spots') { for (let k = 0; k < 3; k++) { const a = w * 5 + k * 2.1; box('#26262e', left + px + Math.cos(a) * 3 - 1, top + py + Math.sin(a) * 3 - 1, 2, 2); } box('#26262e', left + px - 1, top + py - 1, 2, 2); }
+      else box(color, left + px, top + py, w, h);
+    };
+    bodies[i](put, tall, walking ? Math.sin(t * 9) * 3 : 0, t, walking);
+    g.imageSmoothingEnabled = false; g.drawImage(figure, left, top + bob);
+  }
+  // Two stand on each side of the fight. A tall phone shows the inner two.
+  function guests(t, cheer, order = visit) {
+    const k = part(t, .8, 2.6);
+    for (const slot of [2, 3, 0, 1]) { const [spot, start] = [[62, -30], [258, 350], [24, -72], [296, 392]][slot]; guest(order[slot], mix(start, spot, k), slot < 2 ? 139 : 135, k > 0 && k < 1, Boolean(cheer) && k === 1 && Math.sin(t * 1.3 + slot * 1.7) > -.3, t + order[slot] * .7); }
+  }
+  // A fresh order each time, so a phone shows a different pair.
+  const shuffled = () => family.map((_, i) => [Math.random(), i]).sort((a, b) => a[0] - b[0]).map(pair => pair[1]);
+  let names = null, ring = null;
   function crowd(t, cheer) {
     for (let i = 0; i < 27; i++) {
       const side = grain(i, 9, 4) < .5 ? 'w' : 'b', happy = cheer === side, up = happy ? Math.abs(Math.sin(t * 13 + i)) * 9 : Math.abs(Math.sin(t * 3 + i)) * 2, x = i * 12 - 2, y = 104 - up + i % 3 * 3, color = shirt(side);
       box('#1b1120', x - 1, y - 11, 11, 24); box(color, x, y, 9, 14); box(['#e8b48a', '#b67c58', '#8a5640'][i % 3], x + 1, y - 9, 7, 8); box(['#2a1a26', '#6b3a24', '#c9a15a'][i % 3], x + 1, y - 11, 7, 3); box('#1d1526', x + 2, y - 6, 1, 2); box('#1d1526', x + 6, y - 6, 1, 2);
       if (happy) { box(color, x - 2, y - 9, 2, 10); box(color, x + 9, y - 9, 2, 10); if (i % 4 === 0) { box('#8a6a4a', x + 10, y - 24, 1, 16); box(color, x + 11, y - 24, 9, 6); } }
+      // Between hits people snack, sip and check their phones.
+      else if (i % 5 === 1) { const sip = Math.sin(t * 1.4 + i) > .2 ? 5 : 0; box('#fff0c4', x + 6, y + 1 - sip, 4, 5); box('#ff4b5f', x + 8, y - 2 - sip, 1, 3); }
+      else if (i % 5 === 3) { box('#e03a3a', x + 2, y + 2, 6, 6); box('#ffe08a', x + 2, y, 6, 2); if (Math.sin(t * 5 + i) > 0) box('#ffe08a', x + 5, y - 4, 2, 2); }
+      else if (i % 5 === 4) { box('#140d1a', x + 5, y - 2, 4, 6); box('#7de8ff', x + 6, y - 1, 2, 4); }
     }
+    // The names of the two sides, on signs above the crowd.
+    if (names) for (const [x, side] of [[66, 'w'], [160, 'b'], [254, 'w']]) { const word = names[side], wide = word.length * 6 + 7, y = 84 - (cheer === side ? Math.abs(Math.sin(t * 9 + x)) * 5 : 0); box('#8a6a4a', x - 1, y + 6, 2, 14); box('#1b1120', x - wide / 2 - 1, y - 7, wide + 2, 14); box(shirt(side), x - wide / 2, y - 6, wide, 12); box('#fff3dd', x - wide / 2 + 2, y - 4, wide - 4, 8); text(word, x, y, 1, { top: '#1a0f1c', bottom: '#1a0f1c', edge: '#fff3dd', dark: '#fff3dd' }); }
+    if (visit) guests(t, cheer);
+    // Otherwise the two players stand at the ringside, each on their own side.
+    else if (ring) for (const [side, x] of [['w', 62], ['b', 258]]) { const who = ring[side], happy = cheer === side; if (!who) continue; if (who[0] === 'f') guest(Number(who[1]), x, 139, false, happy, t); else { shadow(x, 13); People.draw(g, who, x, 139, t, happy); } }
   }
   // Dark heads in front of the camera, and embers in the air, give the flat stage some depth.
   function foreground(t, cheer) {
@@ -217,24 +284,42 @@ const Fighters = (() => {
     if (mine && !mine.hit && age - mine.at < .4) return { pose: poses.shock, x: home, mood: 'shock', oops: true };
     return { pose: poses.idle.map((v, i) => mix(v, poses.brace[i], sway * .25 + .25)), x: home + sway * 1.5, up: sway > .8 ? 1 : 0, mood: 'mad' };
   }
+  // A capture begins with two chess pieces standing as stone. They crack, and the fighters inside burst out.
+  const CRACK = .3, BURST = .68;
+  function statue(letter, x, face, age) {
+    const key = 'stone' + letter + progress.skin, art = icon(letter);
+    if (!icons[key]) { const c = icons[key] = document.createElement('canvas'); c.width = art.width; c.height = art.height; const s = c.getContext('2d'); s.drawImage(art, 0, 0); s.globalCompositeOperation = 'color'; s.fillStyle = sideOf(letter) === 'w' ? '#a59c94' : '#6d7488'; s.fillRect(0, 0, c.width, c.height); s.globalCompositeOperation = 'destination-in'; s.drawImage(art, 0, 0); }
+    const jitter = age > CRACK && !calm ? Math.round(Math.sin(age * 90 + x)) * (age > .5 ? 2 : 1) : 0, wide = 68, tall = 88, flip = letter.toLowerCase() === 'n' ? -face : face;
+    box('#140d1a', x - 34, FLOOR - 1, 68, 9); box(sideOf(letter) === 'w' ? '#e8d3a8' : '#4d4a6b', x - 33, FLOOR, 66, 7); box('#ffffff', x - 33, FLOOR, 66, 1);
+    g.save(); g.translate(Math.round(x) + jitter, FLOOR - tall + 2); g.scale(flip, 1); g.drawImage(icons[key], -wide / 2, 0, wide, tall);
+    // Light leaks through the cracks. source-atop would touch the backdrop, so the cracks stay near the middle.
+    const open = part(age, CRACK, BURST);
+    for (let i = 0; i < 3; i++) { let cx = (i - 1) * 9, cy = tall - 8 - i * 7; for (let k = 0; k < 11 * open; k++) { box(k % 3 ? '#ffe45e' : '#ffffff', cx, cy, 2 + open * 1.5, 3); cx += (grain(k, i, 3) - .5) * 8; cx = clamp(cx, -13, 13); cy -= 3.4; } }
+    g.restore();
+  }
   function race(bout) {
     const { left, letters, run, size, age, phase, arena, edge } = bout, right = left === 'w' ? 'b' : 'w', ahead = run.w.i === run.b.i ? '' : run.w.i > run.b.i ? 'w' : 'b';
     place(arena); crowd(clock, phase === 'race' ? ahead : '');
     const both = [left, right].map((side, i) => ({ side, first: !i, ...(phase === 'race' ? trade(side, !i, bout) : { pose: act(clock % 1.2, [[0, 'idle', 0], [.6, 'brace', 0], [1.2, 'idle', 0]]).pose, x: i ? 202 : 118, mood: 'mad' }) }));
-    if (phase === 'intro') { const k = out(part(bout.age, 0, .4)); both[0].x = mix(-40, 118, k); both[1].x = mix(360, 202, k); if (k < 1) for (const one of both) one.pose = poses.dash; }
+    const alive = phase !== 'intro' || age > BURST;
+    if (phase === 'intro' && alive) for (const one of both) { const born = act(age - BURST, [[0, 'win', 0], [.28, 'win', 0], [.42, 'brace', 0]]); one.pose = born.pose; one.up = Math.sin(part(age, BURST, BURST + .3) * Math.PI) * 26; one.white = age < BURST + .06 && !calm; }
     for (const one of both) shadow(one.x, letters[one.side].toLowerCase() === 'r' ? 28 : 20);
     // Whoever is being hit is drawn first, so the punch lands in front.
     for (const one of both.sort((a, b) => (b.mood === 'hurt') - (a.mood === 'hurt'))) {
+      if (!alive) { statue(letters[one.side], one.x, one.first ? 1 : -1, age); continue; }
       fighter(letters[one.side], one, { face: one.first ? 1 : -1, mood: one.mood, white: one.white });
+      if (phase === 'intro') { const stone = side => sideOf(letters[side]) === 'w' ? ['#fff3c9', '#a59c94', '#6e6660'] : ['#93d5ef', '#6d7488', '#444a60']; boom(age, BURST, one.x, 112, .7); debris(age, BURST, one.x, 108, 34, stone(one.side), { speed: 190, life: .9, size: 8, lift: 1.4 }); }
       if (one.oops) text('?!', one.x, 62, 2, red);
     }
+    const broke = phase === 'race' && [left, right].find(side => run[side].out);
     for (const event of bout.events) if (event.hit && phase === 'race') { const first = event.side === left, x = first ? 186 : 134, y = 92 + (event.n * 17) % 26; spark(age, event.at + .04, x, y, event.n > 3 ? 1.4 : 1, first ? '#ffe45e' : '#8fe8ff'); debris(age, event.at + .04, x, y, 7, ['#fff', '#ffe45e', '#ff9d2e'], { speed: 90, life: .35, size: 2 }); }
     foreground(clock, false);
     bars(letters[left], letters[right], 1 - run[right].i / size * .6, 1 - run[left].i / size * .6, phase === 'race' ? bout.limit - age : bout.limit, edge);
     const last = bout.events.filter(event => event.hit).at(-1);
     if (last && last.n > 1 && age - last.at < .6) text(last.n + ' HITS!', last.side === left ? edge + 8 : W - edge - 8, 44, 2, sideOf(letters[last.side]) === 'w' ? {} : ice, last.side === left ? 0 : 1);
-    if (phase === 'intro') { if (age < bout.wait - .45) { text(pieceTitle(letters[left]), 160, 56, 3, left === 'w' ? {} : ice); text('VS', 160, 76, 2, red); text(pieceTitle(letters[right]), 160, 97, 3, right === 'w' ? {} : ice); } else text('FIGHT!', 160, 76, 5); }
-    return last && age - last.at < .09 && phase === 'race' ? 3 : 0;
+    if (broke) { text('COMBO', 160, 74, 3, red); text('BROKEN!', 160, 100, 3, red); }
+    if (phase === 'intro' && age > BURST + .3) { if (age < bout.wait - .45) { text(pieceTitle(letters[left]), 160, 56, 3, left === 'w' ? {} : ice); text('VS', 160, 76, 2, red); text(pieceTitle(letters[right]), 160, 97, 3, right === 'w' ? {} : ice); } else text('FIGHT!', 160, 76, 5); }
+    return last && age - last.at < .09 && phase === 'race' ? 3 : phase === 'intro' && age > BURST && age < BURST + .22 ? 8 : 0;
   }
 
   // --- One super move per piece ---
@@ -415,5 +500,21 @@ const Fighters = (() => {
     g.translate(jolt() - edge, jolt());
     shake = scene() || 0;
   }
-  return { paint, race, superMove, superTime, strikes, storm, finish };
+  // Crown Quest draws many fighters at once, so it keeps finished frames and reuses them.
+  const stamps = new Map();
+  function stamp(letter, name, pose, x, up, { face = 1, ...look } = {}) {
+    const phase = 'nqk'.includes(letter.toLowerCase()) ? Math.floor(clock * 7) % 4 : 0, key = [letter, progress.skin, name, phase, JSON.stringify(look)].join();
+    let frame = stamps.get(key);
+    if (!frame) {
+      if (stamps.size > 300) stamps.clear();
+      const real = g, now = clock;
+      frame = document.createElement('canvas'); frame.width = 200; frame.height = H;
+      g = frame.getContext('2d'); g.imageSmoothingEnabled = false; clock = phase * .143;
+      fighter(letter, { pose, x: 100 }, look);
+      g = real; clock = now; stamps.set(key, frame);
+    }
+    g.save(); g.translate(Math.round(x), -Math.round(up)); if (face < 0) g.scale(-1, 1); g.drawImage(frame, -100, 0); g.restore();
+  }
+  const kit = { W, H, FLOOR, canvas: () => g, box, disc, text, boom, debris, spark, slash, shadow, stamp, poses, mix, clamp, part, foreground, dojo, icon, red, ice, guests };
+  return { kit, setNames(value) { names = value; }, setRing(value) { ring = value; }, setVisit(value) { visit = Array.isArray(value) ? value : value ? shuffled() : null; }, paint, race, superMove, superTime, strikes, storm, finish };
 })();

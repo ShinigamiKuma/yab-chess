@@ -1,5 +1,5 @@
 // Online play between two devices. The browsers talk directly to each other. A free public PeerJS
-// server only introduces them, using the invite code. No accounts, names or chat.
+// server only introduces them, using the invite code. No accounts or chat.
 // This file moves messages. game.js checks every move it receives against the rules.
 const Online = (() => {
   const library = { src: 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js', integrity: 'sha256-rV2IcNHjiZFPnLqNNb4xPEMnxp7goiHkgum/diETb+U=' };

@@ -13,7 +13,7 @@ const Scene = (() => {
   let gl = null, canvas, ready = false, lost = false;
   const programs = {}, meshes = {}, targets = {};
   let look = stageLooks.dojo, arenaName = 'dojo', skin = skins.classic;
-  let pieces = [], bits = [], crowd = [], motes = [], waves = [], tweens = [], beams = [];
+  let names = null, pieces = [], bits = [], crowd = [], motes = [], waves = [], tweens = [], beams = [];
   let sequence = 0, clock = 0, last = 0, hold = 0, slow = 1, slowLeft = 0, kick = 0, flash = 0, energy = 0, aberration = 0, idle = 0, backers = .5;
   const joy = { w: 0, b: 0 }, gloom = { w: 0, b: 0 };
   let flashAt = [0, 1, 0], flashColor = [1, .8, .4], gaze = [0, 0], mood = 'calm', blink = 0;
@@ -297,7 +297,7 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
       for (let k = 0; k < count; k++, i++) {
         if (grain(i, row, 5) < .1) continue;
         const along = (k - (count - 1) / 2) * 1.08 + (grain(i, 1, 1) - .5) * .3, out = 7.65 + row * 1.35;
-        crowd.push({ x: dx * out + dz * along, z: dz * out + dx * along, y: -1 + row * .62, yaw: Math.atan2(-dx, -dz), size: .9 + grain(i, 6, 2) * .25, phase: grain(i, 4, 7) * 6.28, team: 'w', prop: '',
+        crowd.push({ x: dx * out + dz * along, z: dz * out + dx * along, y: -1 + row * .62, yaw: Math.atan2(-dx, -dz), stand: dx ? dx > 0 ? 0 : 1 : dz > 0 ? 2 : 3, row, seat: along, size: .9 + grain(i, 6, 2) * .25, phase: grain(i, 4, 7) * 6.28, team: 'w', prop: '',
           shirt: shirts[i % 4], skin: name === 'void' ? hexColor('#1c0f2b') : skinTones[(i * 7) % 4], hair: name === 'void' ? hexColor('#12081c') : hair[(i * 3) % 5], ghost: name === 'void' });
       }
     }
@@ -305,10 +305,13 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
     motes = Array.from({ length: 80 }, (_, k) => ({ x: (grain(k, 1, 0) - .5) * 26, y: grain(k, 2, 0) * 10 - 1, z: (grain(k, 3, 0) - .5) * 26, phase: k, speed: .3 + grain(k, 4, 0) * .7 }));
   }
 
-  // Every match the crowd splits at random. Each fan backs one side and brings something to wave.
+  // Every match the crowd splits at random, from an even house to nearly everyone on one side. Each fan backs a
+  // side, brings something to wave, wears something, and has a habit for the quiet moments.
   function pickSides() {
-    const lean = .3 + Math.random() * .4;
-    for (const fan of crowd) { fan.team = Math.random() < lean ? 'w' : 'b'; fan.prop = ['flag', 'sticks', 'finger', '', ''][Math.floor(Math.random() * 5)]; }
+    const lean = .1 + Math.random() * .8, any = list => list[Math.floor(Math.random() * list.length)];
+    for (const fan of crowd) { fan.team = Math.random() < lean ? 'w' : 'b'; fan.prop = any(['flag', 'sticks', 'finger', '', '']); fan.wear = any(['glasses', 'beard', 'bun', 'cap', '', '']); fan.habit = any(['eat', 'eat', 'drink', 'drink', 'phone', 'film', 'nap', 'chat', 'dance', '']); fan.sign = false; fan.pace = .5 + Math.random() * .6; }
+    // A few fans in the front row of each stand hold up a name.
+    for (let stand = 0; stand < 4; stand++) { const seats = crowd.filter(fan => fan.stand === stand && !fan.row).sort((a, b) => a.seat - b.seat), start = 1 + Math.floor(Math.random() * 3); for (let k = start; k < seats.length; k += 3 + Math.floor(Math.random() * 2)) seats[k].sign = true; }
     backers = crowd.filter(fan => fan.team === 'w').length / (crowd.length || 1);
     joy.w = joy.b = gloom.w = gloom.b = 0;
   }
@@ -334,22 +337,51 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
   }
 
   function drawCrowd() {
-    const dark = [.01, .008, .02];
+    const dark = [.01, .008, .02], cream = [1, .93, .8];
+    // Now and then a wave runs around the stands.
+    const lap = options.calm ? 9 : clock % 40 / 4 * 6.283;
     for (const fan of crowd) {
       const cheer = joy[fan.team], sad = gloom[fan.team] > .12 && cheer < .12, shirt = teamShirts[fan.team];
       // Between big moments the two sides take turns chanting in time.
       const chant = !options.calm && !sad && Math.sin(clock * .5) * (fan.team === 'w' ? 1 : -1) > .45;
       const bounce = cheer > .02 ? Math.abs(Math.sin(clock * 9 + fan.phase)) * .55 * Math.min(1, cheer) : chant ? Math.abs(Math.sin(clock * 5)) * .16 : 0;
-      const s = fan.size, y = fan.y + bounce, c = Math.cos(fan.yaw), n = Math.sin(fan.yaw);
+      const ripple = Math.max(0, 1 - Math.abs(Math.atan2(fan.x, fan.z) + 3.14 - lap) * 2.4), calmly = cheer < .12 && !chant && !sad && !ripple, busy = calmly && !options.calm ? Math.sin(clock * fan.pace + fan.phase) : 0;
+      const s = fan.size, y = fan.y + bounce + ripple * .4, c = Math.cos(fan.yaw), n = Math.sin(fan.yaw);
       const part = (dx, dy, dz, w, h, d, color, glow = 0) => cube(fan.x + dx * c + dz * n, y + dy * s, fan.z - dx * n + dz * c, w * s, h * s, d * s, fan.yaw, 0, color, glow);
-      const drop = sad ? -.09 : 0, shake = sad ? Math.sin(clock * 7 + fan.phase) * .06 : 0;
+      const nap = calmly && fan.habit === 'nap', drop = sad ? -.09 : nap ? -.1 + busy * .03 : calmly && fan.habit === 'phone' ? -.05 : 0, shake = sad ? Math.sin(clock * 7 + fan.phase) * .06 : calmly && fan.habit === 'dance' ? Math.sin(clock * 4 + fan.phase) * .07 : calmly && fan.habit === 'chat' ? Math.sign(busy) * .07 : 0;
       part(0, .26, 0, .56, .52, .38, shirt, .05);
       part(shake, .74 + drop, 0, .44, .42, .42, fan.skin);
       part(shake, .98 + drop, -.02, .5, .16, .48, fan.prop ? shirt : fan.hair);
-      part(shake - .1, .76 + drop, .22, .08, .1, .03, fan.ghost ? [1, .1, .3] : dark, fan.ghost ? 1 : 0);
-      part(shake + .1, .76 + drop, .22, .08, .1, .03, fan.ghost ? [1, .1, .3] : dark, fan.ghost ? 1 : 0);
+      const lid = nap ? .03 : .1, gaze = calmly && fan.habit === 'chat' ? Math.sign(busy) * .07 : 0;
+      part(shake + gaze - .1, .76 + drop, .22, .08, lid, .03, fan.ghost ? [1, .1, .3] : dark, fan.ghost ? 1 : 0);
+      part(shake + gaze + .1, .76 + drop, .22, .08, lid, .03, fan.ghost ? [1, .1, .3] : dark, fan.ghost ? 1 : 0);
+      if (!fan.ghost) {
+        if (fan.wear === 'glasses') { part(shake, .77 + drop, .235, .4, .03, .02, dark); part(shake - .11, .76 + drop, .23, .15, .13, .02, [.5, .85, 1], .3); part(shake + .11, .76 + drop, .23, .15, .13, .02, [.5, .85, 1], .3); }
+        else if (fan.wear === 'beard') part(shake, .6 + drop, .1, .46, .15, .26, fan.hair);
+        else if (fan.wear === 'bun') { part(shake, 1.13 + drop, -.08, .22, .18, .22, fan.hair); part(shake, .76 + drop, -.22, .5, .4, .06, fan.hair); }
+        else if (fan.wear === 'cap') part(shake, .93 + drop, .28, .4, .05, .2, shirt);
+      }
       if (sad) { part(-.29, .82, .06, .14, .4, .16, fan.skin); part(.29, .82, .06, .14, .4, .16, fan.skin); continue; }
-      const up = cheer > .12 || chant ? .42 : 0, wave = Math.sin(clock * (up ? 8 : 2) + fan.phase) * .12;
+      if (fan.sign && names) {
+        // Both hands up, holding a board with the name in pixel letters. The board turns to face the camera.
+        const word = names[fan.team], cell = Math.min(.085, 2.3 / (word.length * 6 + 1)), wide = (word.length * 6 + 1) * cell, high = 11 * cell, sway = Math.sin(clock * 2 + fan.phase) * .05, base = 1.5 + (cheer > .12 ? .15 : 0);
+        for (const hand of [-.36, .36]) { part(hand, .78, .02, .14, .56, .16, fan.skin); part(hand * .8 + sway * .5, 1.22, .04, .05, .5, .05, [.5, .4, .3]); }
+        const lean = Math.min(1, camera.pitch * .8), cy = Math.cos(camera.yaw), sy = Math.sin(camera.yaw), ca = Math.cos(lean), sa = Math.sin(lean);
+        const board = (dx, dy, dz, w, h, d, color, glow) => { const back = dz * ca - dy * sa; cube(fan.x + dx * cy + back * sy, y + base * s + dy * ca + dz * sa, fan.z - dx * sy + back * cy, w, h, d, camera.yaw, -lean, color, glow); };
+        board(sway, 0, 0, wide + .16, high + .14, .05, shirt, .1); board(sway, 0, .04, wide, high, .03, [.74, .68, .56], .06);
+        [...word].forEach((letter, i) => { const bits = glyphs[letter] || ''; for (let row = 0; row < 7; row++) for (let from = 0; from < 5; from++) { if (bits[row * 5 + from] !== '1') continue; let to = from; while (to < 4 && bits[row * 5 + to + 1] === '1') to++; board(sway - wide / 2 + (i * 6 + 1 + (from + to + 1) / 2) * cell, (3 - row) * cell, .07, (to - from + 1) * cell, cell, .02, dark, 0); from = to; } });
+        continue;
+      }
+      if (calmly && fan.habit && fan.habit !== 'nap' && fan.habit !== 'chat' && fan.habit !== 'dance' && !fan.ghost) {
+        // Eating, drinking, reading a phone or filming the match.
+        const lift = busy > .3 ? Math.min(1, (busy - .3) * 3) : 0, near = .2;
+        part(-.36, .3, .06, .14, .44, .16, shirt);
+        if (fan.habit === 'eat') { part(-.14, .32, .32, .28, .3, .24, [.9, .12, .12]); part(-.14, .33, .445, .09, .3, .01, cream); part(-.14, .5, .32, .24, .1, .2, [1, .88, .5]); const bite = Math.abs(Math.sin(clock * 3 * fan.pace + fan.phase)); part(.22 - bite * .14, .42 + bite * .18, .3, .13, .13, .3, fan.skin); }
+        else if (fan.habit === 'drink') { part(.26 - lift * .14, .36 + lift * .22, near, .14, .14, .34, fan.skin); part(.24 - lift * .18, .46 + lift * .2, .36, .17, .26, .17, [.25, .7, 1]); part(.24 - lift * .18, .6 + lift * .2, .36, .19, .03, .19, cream); part(.28 - lift * .18, .68 + lift * .16, .36, .03, .16, .03, [1, .2, .3]); }
+        else { const high = fan.habit === 'film' ? .84 : .42; part(.3, high - .06, near, .14, .14, .36, fan.skin); part(.2, high + .02, .4, fan.habit === 'film' ? .34 : .2, fan.habit === 'film' ? .2 : .3, .04, dark); part(.2, high + .03, fan.habit === 'film' ? .38 : .375, .15, .15, .02, [.5, .85, 1], 1); }
+        continue;
+      }
+      const up = cheer > .12 || chant || ripple > .2 ? .42 : 0, wave = Math.sin(clock * (up ? 8 : 2) + fan.phase) * .12;
       part(-.36, .3 + up, 0, .14, .44, .16, up ? fan.skin : shirt); part(.36, .3 + up, 0, .14, .44, .16, up ? fan.skin : shirt);
       if (cheer > .12 && !fan.ghost) part(0, .6, .22, .16, .1, .03, dark);
       if (fan.prop === 'flag') { part(.42 + wave * .5, .95 + up * .6, 0, .05, 1.1, .05, [.5, .4, .3]); part(.42 + wave + .3, 1.32 + up * .6, 0, .56, .36, .05, shirt, .25); }
@@ -796,6 +828,7 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
     get ready() { return ready && !lost; },
     setSkin(name) { skin = skins[name] || skins.classic; teamShirts = { w: hexColor(skin.w[1]), b: hexColor(skin.b[1]) }; },
     rally,
+    setNames(value) { names = value; },
     // How much of the crowd backs a side, from 0 to 1.
     backing: side => side === 'w' ? backers : 1 - backers,
     // Page position above a random fan of one side.

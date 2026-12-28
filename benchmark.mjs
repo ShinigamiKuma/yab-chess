@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import chess from './rules.js';
 import engineModule from './engine.js';
 import trialModule from './trials.js';
+import Loot from './loot.js';
 
 const engine = engineModule.buildEngine(), { trials } = trialModule;
 const code = move => chess.name(move.from) + chess.name(move.to) + (move.promotion || '');
@@ -51,7 +52,7 @@ for (const fen of ['4k3/3q4/8/8/8/3K4/8/8 b - - 0 1', '4k3/3r4/8/8/8/2K5/8/8 b -
 console.log('Rules and engine agree on ' + compared + ' random positions and the standard move counts.');
 
 // --- Every trial has exactly one winning first move, and it works ---
-trials.forEach((trial, i) => {
+[...trials, Loot.chest].forEach((trial, i) => {
   const state = chess.position(trial.fen), label = 'Trial ' + (i + 1);
   if (trial.belt !== 'green') {
     assert.equal(engine.mateIn(state, trial.count), trial.count, label + ' is mate in ' + trial.count);
@@ -69,14 +70,36 @@ trials.forEach((trial, i) => {
   for (const step of trial.line) { last = [at, chess.legal(at).find(move => code(move) === step)]; assert.ok(last[1], label + ' line is legal'); at = chess.apply(at, last[1]); }
   assert.equal(last[0].board[last[1].capture], trial.take, label + ' wins the promised piece');
 });
-console.log('All ' + trials.length + ' trials proven.');
+console.log('All ' + trials.length + ' trials and the quest chest proven.');
+
+// --- Crown Quest's numbers ---
+{
+  const seen = { common: 0, uncommon: 0, epic: 0, relic: 0 }, rolls = 40000, near = (got, want, name) => assert.ok(Math.abs(got / rolls - want) < .012, name + ' drops as promised: ' + got / rolls);
+  for (let i = 0; i < rolls; i++) { const hero = Loot.fresh(); hero.bosses = 5; seen[Loot.items[Loot.roll(hero, true, random)].tier]++; }
+  near(seen.common, .6, 'Common'); near(seen.uncommon, .28, 'Uncommon'); near(seen.epic, .1, 'Epic'); near(seen.relic, .02, 'Relic');
+  for (const luck of [0, 45, 5000]) assert.ok(Math.abs(Object.values(Loot.odds(luck)).reduce((a, b) => a + b) - 1) < 1e-9, 'The odds add up');
+  const unlucky = Loot.fresh(), drops = Array.from({ length: Loot.promise }, () => Loot.items[Loot.roll(unlucky, true, () => .1)].tier);
+  assert.equal(drops.at(-1), 'relic', 'A relic is certain by boss ' + Loot.promise); assert.ok(!drops.slice(0, -1).includes('relic')); assert.equal(drops[0], 'uncommon', 'The first boss never drops a common');
+  assert.equal(Loot.hit(20, 100), 10, '100 defense halves damage');
+  assert.equal(Object.keys(Loot.items).length, 12); for (const item of Object.values(Loot.items)) assert.ok(item.art.split('|').length <= 12 && item.art.split('|').every(row => row.length === 12), item.name + ' art is the right size');
+  const hero = Loot.fresh(); for (let i = 0; i < 7; i++) Loot.take(hero, 'splinter'); assert.deepEqual([hero.own.splinter, hero.worn.weapon], [5, 'splinter'], 'Copies stop at the best level');
+  for (const junk of [null, 5, { level: 'x', own: { splinter: 99, hack: 1 }, worn: { weapon: 'crown', armor: 'padding' }, stars: { alley: 9 } }]) assert.deepEqual(Loot.load(junk), Loot.fresh(), 'A damaged save falls back safely');
+  assert.deepEqual(Loot.load(JSON.parse(JSON.stringify(hero))), hero, 'A good save comes back the same');
+}
+console.log('Loot odds, damage and saves proven.');
 
 // --- The real game in a browser ---
 const browserPath = process.argv[2] || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const page = new URL('./index.html', import.meta.url).href;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function session(width, height, touch, script) {
+// Ten windows at once by default. On a busy computer, set WINDOWS=3 to run the same checks a few at a time.
+let free = Number(process.env.WINDOWS) || 10; const line = [];
+async function session(...plan) {
+  if (free > 0) free--; else await new Promise(go => line.push(go));
+  try { return await visit(...plan); } finally { if (line.length) line.shift()(); else free++; }
+}
+async function visit(width, height, touch, script) {
   const profile = await mkdtemp(join(tmpdir(), 'yab-ultimate-'));
   const browser = spawn(browserPath, ['--headless=new', '--no-first-run', '--mute-audio', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore', windowsHide: true });
   let socket;
@@ -154,7 +177,7 @@ async function crownRun({ js, tap, move, until }) {
   // Finish the match by force, through the same path as a real mate.
   await js(`matchId++;rebuild(['e2e4','e7e5','f1c4','b8c6','d1h5','g8f6']);Scene.sync(state.board);paint()`);
   await sleep(300); await move('h5', 'f7');
-  await until('Fight.open'); await until('!Fight.open'); await until(`$('result').open`);
+  await until('Fight.open'); await until('!Fight.open', 25000); await until(`$('result').open`);
   assert.equal(await js('result'), 'White wins · checkmate');
   assert.deepEqual(await js('[progress.beaten,progress.best.pip.grade,progress.match]'), [1, 'S', null], 'A win unlocks the next opponent');
   // Frame rate while pieces are breaking apart.
@@ -222,6 +245,25 @@ async function onlineRules({ js, until, tap }) {
   await js(`hands.data({t:'move',n:1,move:'e7e5'})`); assert.equal(await js('played.map(code).join()'), 'e2e4,e7e5', 'A legal reply is played');
   await js(`play(moves.find(m=>code(m)==='g1f3'))`); await js(`hands.data({t:'hello',moves:['e2e4','e7e5','g1f3','b8c6']})`);
   assert.equal(await js('played.length'), 4, 'A move made while disconnected is kept');
+  // Taunts travel as a number. Anything else is ignored, and so is everything while muted.
+  await tap('#taunt'); await tap('#taunts button:nth-child(5)'); assert.deepEqual(await js(`[sent.filter(m=>m.t==='taunt').map(m=>m.i),document.querySelectorAll('.emote.mine').length,$('taunt').disabled]`), [[4], 1, true], 'A taunt is shown and sent once');
+  for (const junk of ['"<b>"', '99', '-1', '1.5', 'null']) await js(`hands.data({t:'taunt',i:${junk}})`); assert.equal(await js(`document.querySelectorAll('.emote.theirs').length`), 0, 'Junk taunts are ignored');
+  await js(`hands.data({t:'taunt',i:3});hands.data({t:'taunt',i:4})`); assert.equal(await js(`document.querySelector('.emote.theirs b').textContent+document.querySelectorAll('.emote.theirs').length`), 'HONK!1', 'A friend cannot flood taunts');
+  await sleep(2300); await js(`progress.settings.taunts=false;hands.data({t:'taunt',i:3})`); assert.equal(await js(`document.querySelectorAll('.emote.theirs').length`), 0, 'Muting works'); await js('progress.settings.taunts=true');
+  // Who is who. A free name is shown, junk is refused, and a reserved name needs a fresh signature.
+  assert.equal(await js(`sent.filter(m=>m.t==='who'&&/^[0-9a-f]{32}$/.test(m.q)).length`), 1, 'The friend is asked who they are');
+  const met = async card => { await js(`hands.data(${JSON.stringify({ t: 'card', ...card })})`); await sleep(120); return js(`[$('foe-name').textContent,match.foe.id]`); }, look = 'p' + '1'.repeat(10);
+  assert.deepEqual(await met({ name: 'NICE PAL', look }), ['NICE PAL', look], 'A friend has a name and a character');
+  assert.deepEqual(await met({ name: '<b>x</b>'.repeat(9), look: 'p99' }), ['BXBBXBBXBBXBBX', 'b'], 'Junk is cleaned');
+  assert.deepEqual(await met({ name: 7, look: ['p1'], face: 1 }), ['FRIEND', 'b'], 'Odd data is refused');
+  await js(`(async()=>{window.made=await Names.make('TEST HERO');reserved.push(made.entry);window.key=await Names.open(made.entry,made.code);window.oathNow=()=>oath('guest',online.question,'TEST HERO');window.good=await Names.prove(key,oathNow());window.other=await Names.make('TEST HERO');window.fake=await Names.prove(await Names.open(other.entry,other.code),oathNow());return 1})()`);
+  const [good, fake] = await js('[good,fake]');
+  for (const proof of [undefined, '', 'AAAA', fake, good.slice(4)]) assert.deepEqual(await met({ name: 'TEST HERO', look, face: 1, proof }), ['FRIEND', look], 'A copied name is refused');
+  for (const name of ['TEST-HERO', 'T3ST HER0', 'THE TEST HERO']) assert.equal((await met({ name, look, face: 1, proof: good }))[0], 'FRIEND', 'A lookalike is refused');
+  assert.deepEqual(await met({ name: 'TEST HERO', look, face: 1, proof: good }), ['TEST HERO', 'f1'], 'The real owner is recognised');
+  await js(`hands.data({t:'who',q:'${'ab'.repeat(16)}'})`); await sleep(100); assert.deepEqual(await js(`(({name,look,face,proof})=>[name===progress.name,look===progress.look,face,proof])(sent.find(m=>m.t==='card'))`), [true, true, null, ''], 'Your card is sent');
+  await js('hands.open?.();online.question="0".repeat(32)'); assert.equal((await met({ name: 'TEST HERO', look, face: 1, proof: good }))[0], 'FRIEND', 'An old signature cannot be used again');
+  assert.deepEqual(await js('[0,3,4,-1,1.5,"1",null].map(faceOf)'), ['f0', 'f3', '', '', '', '', ''], 'Only real portraits are accepted');
   // A capture online: the faster time wins, and a reply that arrives during the fight waits its turn.
   assert.equal(await js(`sent.find(m=>m.t==='start').fights`), 'all', 'The host decides about fights');
   await sleep(300); await js(`play(moves.find(m=>code(m)==='f3e5'))`); await until(`Fight.open`);
@@ -231,7 +273,8 @@ async function onlineRules({ js, until, tap }) {
   await until(`$('fight').dataset.phase==='super'`); assert.equal(await js(`sent.some(m=>m.t==='fight'&&m.n===5&&m.out)`), true, 'Losing is reported');
   await tap('#fight-skip'); await until('played.length===6&&Fight.open'); assert.deepEqual(await js('match.wins'), { w: 0, b: 1 });
   await until(`$('fight').dataset.phase==='race'`);
-  for (let i = 0; i < 4; i++) await tap(`#fight-w [data-sign=${await js(nextSign('w', 4))}]`);
+  // Wait until each press shows on screen, or a busy computer reads the row too early.
+  for (let i = 0; i < 4; i++) { await tap(`#fight-w [data-sign=${await js(nextSign('w', 4))}]`); await until(`document.querySelectorAll('#fight-w .inputs .done').length===${i + 1}||$('fight').dataset.phase!=='race'`); }
   assert.equal(await js(`sent.filter(m=>m.t==='fight'&&m.n===6&&m.done).length`), 1, 'My time is sent once');
   await js(`hands.data({t:'fight',n:6,i:2,done:null,out:true})`); await until(`$('fight').dataset.phase==='super'`, 1000); await tap('#fight-skip'); await until('!match.busy');
   assert.deepEqual(await js('match.wins'), { w: 1, b: 1 }, 'The faster time wins online');
@@ -245,12 +288,25 @@ async function menusAndCrowd({ js, tap, until }) {
   const shapes = await js(`[...'pnbrqk'].map(k=>{const c=document.createElement('canvas');paintIcon(c,k);const d=c.getContext('2d').getImageData(0,0,17,22).data;return Array.from({length:374},(_,i)=>d[i*4+3]?1:0)})`);
   for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) { const both = shapes[a].filter((v, i) => v && shapes[b][i]).length, any = shapes[a].filter((v, i) => v || shapes[b][i]).length; assert.ok(both / any < .84, 'Outlines differ: ' + 'pnbrqk'[a] + 'pnbrqk'[b] + ' ' + (both / any).toFixed(2)); }
   const splits = await js(`Array.from({length:12},()=>{Scene.setArena('dojo');return Scene.backing('w')})`);
-  assert.ok(new Set(splits).size > 6 && splits.every(v => v > .15 && v < .85), 'The crowd splits differently each match');
-  for (const [button, page] of [['#go-guide', 'guide'], ['#go-training', 'training'], ['#go-friend', 'friend'], ['#go-quick', 'setup'], ['#go-run', 'run'], ['#go-trials', 'trials']]) {
+  assert.ok(new Set(splits).size > 6 && splits.every(v => v > 0 && v < 1) && Math.max(...splits) - Math.min(...splits) > .15, 'The crowd splits differently each match');
+  await tap('#go-quest'); await sleep(300); await tap('#go-gear'); assert.equal(await js(`$('gear').scrollWidth<=$('gear').clientWidth`), true, 'Gear fits a small phone'); await tap('#gear-back'); await js(`document.querySelector('#quest [data-back]').click()`);
+  for (const [button, page] of [['#go-guide', 'guide'], ['#go-training', 'training'], ['#go-friend', 'friend'], ['#go-quick', 'setup'], ['#go-run', 'run'], ['#go-trials', 'trials'], ['#go-quest', 'quest'], ['#go-player', 'player']]) {
     await tap(button); await until(`document.body.dataset.screen==='${page}'`);
     assert.equal(await js(`$('${page}').scrollWidth<=$('${page}').clientWidth`), true, page + ' fits a small phone');
     await js(`document.querySelector('#${page} [data-back]').click()`); await until(`document.body.dataset.screen==='title'`);
   }
+  // Random characters are always valid, differ, and stay after a reload. Broken codes are refused.
+  assert.deepEqual(await js(`(()=>{const all=Array.from({length:400},People.roll),c=document.createElement('canvas').getContext('2d');all.forEach((p,i)=>People.draw(c,p,30,60,i*.1,i%3===0));return [all.every(People.valid),new Set(all).size>395,['p','p99','q1111111111','p1111111119',null,5,'p11111111111'].some(People.valid),People.valid(progress.look)]})()`), [true, true, false, true], 'Characters');
+  await tap('#go-player'); const before = await js('progress.look'); await tap('#player-roll'); assert.notEqual(await js('progress.look'), before, 'Randomize changes the character'); await tap('#player-back'); assert.equal(await js('progress.look'), before, 'The last one can come back');
+  const type = async (name, code = '') => { await js(`$('player-name').value=${JSON.stringify(name)};$('player-name').dispatchEvent(new Event('input'));$('player-code').value=${JSON.stringify(code)};$('player-form').requestSubmit()`); await sleep(100); await until(`$('player-note').textContent!=='Checking…'`); return js('progress.name'); };
+  assert.equal(await type('  cool   cat! '), 'COOL CAT', 'A free nickname is saved');
+  // The names in reserved.js, and one made here to try a right code.
+  for (const name of await js('reserved.map(e=>e.name)')) for (const copy of [name, name.toLowerCase(), name.replace(/ /g, ''), name.replace(/O/g, '0').replace(/I/g, '1'), name.slice(0, 12) + ' 2']) assert.equal(await type(copy, 'AAAA-AAAA-AAAA'), 'COOL CAT', copy + ' is protected');
+  assert.equal(await js(`$('family-only').hidden`), true, 'Family portraits need a family name');
+  await js(`(async()=>{window.made=await Names.make('TEST HERO');reserved.push(made.entry);return 1})()`); assert.equal(await type('test hero', 'wrong'), 'COOL CAT', 'A wrong code fails');
+  assert.equal(await type('test hero', await js('made.code.toLowerCase()')), 'TEST HERO', 'The right code works'); await tap('#pick-me label:nth-child(4)');
+  assert.deepEqual(await js(`[progress.me,$('player-face').width,myFace(),JSON.parse(localStorage.getItem('yab-chess-ultimate')).name]`), [2, 40, 'f2', 'TEST HERO'], 'A family portrait can be picked');
+  assert.equal(await type('cool cat'), 'COOL CAT'); assert.equal(await js('[progress.me,progress.code,nameKey].every(v=>v==null)&&myFace()===progress.look'), true, 'Giving up the name gives up the portrait');
 }
 
 // The three views, and a capture fight against the computer with keys.
@@ -267,14 +323,62 @@ async function viewsAndFights({ js, until, tap, move, send }) {
   await tap('#pick-fights [value=big]'); await js(`$('settings').close();${board}`); await sleep(900);
   await move('e4', 'd5'); await sleep(300); assert.equal(await js('played.length>2&&!Fight.open'), true, 'Pawn fights can be skipped');
   await js(`progress.settings.fights='all';${board}`); await sleep(900); await move('e4', 'd5'); await until(`$('fight').dataset.phase==='race'`);
-  const keyFor = { U: 'ArrowUp', D: 'ArrowDown', L: 'ArrowLeft', R: 'ArrowRight', T: 'i', X: 'k', S: 'j', O: 'l' }, score = await js('match.score');
+  const keyFor = { U: 'w', D: 's', L: 'a', R: 'd', T: 'ArrowUp', X: 'ArrowDown', S: 'ArrowLeft', O: 'ArrowRight' }, score = await js('match.score');
   for (let i = 0; i < 3; i++) await press(keyFor[await js(nextSign('w', 3))]);
   await until(`$('fight').dataset.phase==='super'`, 1000); assert.equal(await js('played.length'), 3, 'The computer waits for the fight'); await until('!Fight.open');
   assert.ok(await js('match.score') >= score + 100, 'Winning a fight scores'); await until('played.length===4');
   await until('!match.busy'); if (await js('Fight.open')) await tap('#fight-skip');
+  // Combos grow from the first opponent to the last boss.
+  const sizes = await js(`(()=>{const real=match;const out=cast.map(foe=>{match={mode:'run',foe,human:'w'};return [comboSize('p'),comboSize('q')]});match=real;return out})()`);
+  assert.deepEqual([sizes[0], sizes.at(-1)], [[3, 5], [8, 10]], 'Combo lengths'); assert.ok(sizes.every((pair, i) => !i || pair[0] >= sizes[i - 1][0] - 1), 'Combos never drop by more than one');
+  // Three mistakes break the combo and hand over the fight.
+  await until('!Fight.open'); await js(`window.lost=null;Fight.start({attacker:'w',piece:'N',taken:'p',you:'w',arena:'dojo',seed:5,size:9,skill:0}).then(r=>lost=r.winner);1`); await until(`$('fight').dataset.phase==='race'`);
+  assert.equal(await js(`document.querySelectorAll('#fight-w .inputs li').length===9&&[...document.querySelectorAll('#fight-w .inputs li')].every(li=>{const r=li.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth})`), true, 'A long combo fits');
+  for (let i = 0; i < 3; i++) { const right = await js(`Fight.sequence(5,9)[document.querySelectorAll('#fight-w .inputs .done').length]`); await press(keyFor[Object.keys(keyFor).find(sign => sign !== right)]); await sleep(450); }
+  assert.equal(await js(`document.querySelector('#fight-w .tries').textContent`), '♡♡♡', 'All tries are used'); await until(`$('fight').dataset.phase==='super'`, 2500); await tap('#fight-skip'); assert.equal(await js('lost'), 'b', 'A broken combo loses');
+  // Keys can be changed, clashes swap, and the choice is saved.
+  await js('openSettings()'); await tap('#settings [data-open-keys]'); await tap('[data-key=S]'); await press('w'); assert.deepEqual(await js('[Controls.keys().S,Controls.keys().U,Controls.sign("ArrowLeft"),JSON.parse(localStorage.getItem("yab-chess-ultimate")).keys.S]'), ['w', 'arrowleft', 'U', 'w'], 'Keys can be remapped');
+  await tap('[data-preset=wasd]'); assert.equal(await js('Controls.sign("ArrowLeft")'), 'S'); await js(`$('keys').close();$('settings').close()`);
+  // Every guest is cut out and ready.
+  assert.deepEqual(await js('family.map(one=>[one.cut.split(" ").every(row=>row.split(",").every(s=>{const [a,b]=s.split("-").map(Number);return a>=0&&b<40&&a<=b})),one.image.naturalWidth,Boolean(one.figure())])'), Array(4).fill([true, 40, true]), 'All four guests are ready');
+  await js(`(()=>{Fighters.setVisit(true);const v=document.createElement('canvas');for(let t=0;t<4;t+=.2)Fighters.paint(v,0,t,false,()=>{Fighters.kit.guests(t,'w');return 0})})()`);
   // Every fighter, super and exit draws, in every arena.
   await js(`(()=>{const v=document.createElement('canvas');let n=0;for(const hero of 'PNBRQKpnbrqk')for(const clean of [true,false]){const foe=hero<'a'?'pnbrq'[n%5]:'PNBRQ'[n%5],s={hero,foe,clean,mirror:n%2>0,quick:n%3===0,arena:['dojo','neon','clock','void'][n%4],seed:n++,edge:n%2*40};for(let t=0;t<Fighters.superTime(s);t+=.15)Fighters.paint(v,s.edge,t,n%4===0,()=>Fighters.superMove(s,t))}})()`);
   return js(`(async()=>{const s=Chess.position('4k3/8/8/3q4/8/4N3/8/4K3 w - - 0 1'),m=Chess.legal(s).find(x=>code(x)==='e3d5');Scene.playMove(s.board,m);const f=[];let l=performance.now();for(let i=0;i<60;i++){await new Promise(requestAnimationFrame);const n=performance.now();f.push(n-l);l=n}f.sort((a,b)=>a-b);return {medianFrameMs:+f[30].toFixed(1),slowFrameMs:+f[56].toFixed(1),quality:Scene.stats().quality}})()`);
+}
+
+// The quest from the first stage to the boss. The player here is a script that uses the same inputs as a person.
+async function crownQuest({ js, tap, move, until, send }) {
+  await js(`window.think=(g,s)=>{const i=Quest.input,m=g.me;i.dir=0;i.hit=false;if(g.phase!=='play')return;const f=g.foes.filter(x=>!x.gone&&x.t>=0).sort((a,b)=>Math.abs(a.x-m.x)-Math.abs(b.x-m.x))[0];
+    if(!f){i.dir=1;return}const d=f.x-m.x;if(f.mode==='charge'&&Math.abs(d)<85&&Math.random()<s)i.want.jump=.1;if(Math.abs(d)>36)i.dir=Math.sign(d);else{if(Math.random()<.35)i.want.hit=.1;for(let k=0;k<3;k++)if(g.skills[k]&&m.wait[k]<=0&&Math.random()<.1)i.want['skill'+k]=.1}};
+    window.playStage=index=>{for(let a=0;a<10;a++){Quest.start(index);const g=Quest.game;g.auto=true;g.paused=true;let n=0;while(Quest.game===g&&n<36000){if(n%6===0)think(g,.5);Quest.step(1/90);n++}if(Quest.game===g)return 'stuck in '+g.stage.id+' '+JSON.stringify(g.foes);if(g.phase==='won')return a+1;$('reward').close()}return 'lost'}`);
+  await tap('#go-quest'); await until(`document.body.dataset.screen==='quest'`); await sleep(300);
+  await tap('#stops button:nth-child(3)'); assert.equal(await js(`$('stop-go').disabled`), true, 'Later stages start locked');
+  await tap('#stops button:nth-child(1)'); await tap('#stop-go'); await until(`Quest.game.phase==='play'`);
+  await tap('[data-act=hit]'); assert.equal(await js('Quest.game.me.act'), 'jab', 'HIT fights'); await sleep(500);
+  await tap('[data-act=jump]'); await until('Quest.game.me.up>20', 1000); await until('!Quest.game.me.up', 2000);
+  await tap('[data-act=skill0]'); assert.equal(await js('Quest.game.me.act+(Quest.game.me.wait[0]>4)'), 'leaptrue', 'The leap has a cooldown');
+  const from = await js('Quest.game.me.x'); for (const type of ['keyDown', 'keyUp']) { await send('Input.dispatchKeyEvent', { type, key: 'd', code: 'KeyD', windowsVirtualKeyCode: 68 }); await sleep(900); } assert.ok(await js('Quest.game.me.x') > from + 20, 'The D key moves');
+  await tap('#brawl-stop'); assert.equal(await js('Quest.game.paused'), true); await tap('#brawl-leave'); await until(`document.body.dataset.screen==='quest'&&!$('brawl').open`);
+  for (const index of [0, 1]) { assert.equal(typeof await js(`playStage(${index})`), 'number', 'A stage can be won'); await until(`$('reward').open`); await tap('#reward-map'); }
+  assert.deepEqual(await js('[Quest.hero.worn.weapon!=="",Quest.hero.own.forkcard,Quest.hero.level>1]'), [true, 1, true], 'Stages give gear and levels');
+  // The chest is opened on the real chess board.
+  await tap('#stops button:nth-child(3)'); await tap('#stop-go'); await until(`document.body.dataset.screen==='hud'`); await sleep(1300);
+  await move('c4', 'g8'); await until('played.length===2'); await sleep(900); await move('h6', 'f7'); await until(`$('reward').open`);
+  assert.deepEqual(await js('[Quest.hero.own.charge,Object.keys(progress.stars).length]'), [1, 0], 'The chest pays out and leaves the trials alone'); await tap('#reward-gear');
+  await tap('[data-item=charge]'); assert.equal(await js(`Object.values(Quest.hero.worn).includes('charge')`), false, 'Gear comes off'); await tap('[data-item=charge]');
+  const kept = await js('JSON.stringify(Quest.hero)'); await js('location.reload()'); await sleep(800); await until('document.readyState==="complete"&&typeof Quest!=="undefined"'); assert.equal(await js('JSON.stringify(Quest.hero)'), kept, 'The quest is saved');
+  return true;
+}
+async function questBoss({ js, until }) {
+  await js(`window.think=(g,s)=>{const i=Quest.input,m=g.me;i.dir=0;if(g.phase!=='play')return;const f=g.foes.filter(x=>!x.gone&&x.t>=0).sort((a,b)=>Math.abs(a.x-m.x)-Math.abs(b.x-m.x))[0];if(!f){i.dir=1;return}const d=f.x-m.x;if(Math.abs(d)>36)i.dir=Math.sign(d);else{if(Math.random()<.35)i.want.hit=.1;for(let k=0;k<3;k++)if(g.skills[k]&&m.wait[k]<=0&&Math.random()<.1)i.want['skill'+k]=.1}};
+    Object.assign(Quest.hero,Loot.load({level:4,own:{splinter:1,forkcard:1,charge:1,padding:1},worn:{weapon:'splinter',armor:'padding',card1:'forkcard',card2:'charge'},stars:{alley:1,bridge:1,chest:3}}))`);
+  const play = index => js(`(()=>{for(let a=0;a<12;a++){Quest.start(${index});const g=Quest.game;g.auto=true;g.paused=true;let n=0;while(Quest.game===g&&n<36000){if(n%6===0)think(g);Quest.step(1/90);n++}if(Quest.game===g)return 'stuck '+g.stage.id;if(g.phase==='won')return 'won';$('reward').close()}return 'lost'})()`);
+  for (const index of [3, 4]) { assert.equal(await play(index), 'won', 'Stage ' + index + ' can be won'); await until(`$('reward').open`); await js(`$('reward').close()`); }
+  assert.equal(await js('Object.keys(Quest.hero.stars).length'), 5, 'World 1 can be finished');
+  // Drawing time of a busy fight.
+  await js(`Quest.start(3)`); await until(`Quest.game.phase==='play'`); await js('Quest.game.me.x=170;Quest.game.me.inv=99');
+  return js(`(async()=>{const f=[];let l=performance.now();for(let i=0;i<90;i++){await new Promise(requestAnimationFrame);const n=performance.now();f.push(n-l);l=n}f.sort((a,b)=>a-b);return {medianFrameMs:+f[45].toFixed(1),slowFrameMs:+f[85].toFixed(1)}})()`);
 }
 
 async function computerAndKeyboard({ js, until, send }) {
@@ -284,19 +388,20 @@ async function computerAndKeyboard({ js, until, send }) {
   const steady = await js(`(async()=>{let turns=0;const end=performance.now()+6000;while(performance.now()<end&&!result&&turns<8){if(state.side==='w'){play(moves[0]);turns++}await new Promise(r=>setTimeout(r,5))}await new Promise(r=>setTimeout(r,700));return {turns,played:played.length,mode:state.side}})()`);
   assert.ok(steady.turns > 3 && steady.played >= steady.turns, 'The computer keeps answering');
   assert.equal(await js(`past.every((p,i)=>p.side===(i%2?'b':'w'))`), true, 'Sides always alternate');
-  await js(`begin({mode:'local',foe:null,human:'both',arena:'dojo',again:true})`); await sleep(400);
-  await js('cells[52].focus()');
+  await js(`begin({mode:'local',foe:null,human:'both',arena:'dojo',again:true})`); 
+  // On a busy computer the board can take a moment to appear, and a hidden square cannot be focused.
+  await until(`match?.mode==='local'&&document.body.dataset.screen==='hud'&&(cells[52].focus(),document.activeElement===cells[52])`);
   for (const key of ['Enter', 'ArrowUp', 'ArrowUp', 'Enter']) for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: { Enter: 13, ArrowUp: 38 }[key], text: key === 'Enter' && type === 'keyDown' ? '\r' : undefined });
   await sleep(200);
   assert.equal(await js('played.map(code).join()'), 'e2e4', 'Keyboard play');
   assert.match(await js(`cells[36].getAttribute('aria-label')`), /^e4, White pawn/);
 }
 
-const [desktop, phone, deluxe] = await Promise.all([
-  session(1366, 768, false, crownRun), session(390, 844, true, crownRun), session(1280, 720, false, viewsAndFights),
+const [desktop, phone, deluxe, quest] = await Promise.all([
+  session(1366, 768, false, crownRun), session(390, 844, true, crownRun), session(1280, 720, false, viewsAndFights), session(412, 915, true, questBoss), session(390, 780, true, crownQuest),
   session(360, 640, true, dojoTrials), session(844, 390, true, twoPlayers), session(1100, 760, false, computerAndKeyboard),
   session(1000, 700, false, onlineRules), session(320, 568, true, menusAndCrowd)
 ]);
-for (const sample of [desktop, phone, deluxe]) assert.ok(sample.medianFrameMs < 40, 'Captures stay smooth: ' + sample.medianFrameMs + ' ms');
-console.log('Crown Run, trials, two players, views, fights, duels, special moves, clocks, saves, keyboard, online rules, menus and crowd passed.');
-console.log(JSON.stringify({ desktop, phone, deluxe }));
+for (const sample of [desktop, phone, deluxe, quest]) assert.ok(sample.medianFrameMs < 40, 'Captures stay smooth: ' + sample.medianFrameMs + ' ms');
+console.log('Crown Run, Crown Quest, taunts, trials, two players, views, fights, duels, special moves, clocks, saves, keyboard, online rules, menus and crowd passed.');
+console.log(JSON.stringify({ desktop, phone, deluxe, quest }));

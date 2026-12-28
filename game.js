@@ -12,11 +12,17 @@ arenas.dojo.accent = '#ffb45e';
 
 // --- Saved progress ---
 const store = 'yab-chess-ultimate';
-const progress = { beaten: 0, best: {}, stars: {}, skin: 'classic', settings: { music: true, effects: true, dots: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, scan: false, flat: false, fine: false, fights: 'all' }, match: null };
+const progress = { beaten: 0, best: {}, stars: {}, skin: 'classic', settings: { music: true, effects: true, dots: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, scan: false, flat: false, fine: false, fights: 'all', taunts: true }, match: null };
 try {
   const saved = JSON.parse(localStorage.getItem(store) || '{}');
   Object.assign(progress, saved, { settings: { ...progress.settings, ...saved.settings } });
 } catch { /* The game still works when a browser blocks storage. */ }
+// Everyone starts with a random character and nickname.
+if (!People.valid(progress.look)) progress.look = People.roll();
+if (Names.clean(progress.name).length < 2) progress.name = Names.random();
+let nameKey = null;
+// The four real portraits belong to the people with reserved names.
+const myFace = () => nameKey && family[progress.me] ? 'f' + progress.me : progress.look;
 function save() { try { localStorage.setItem(store, JSON.stringify(progress)); } catch { /* Nothing to do. */ } }
 
 // --- Match state ---
@@ -256,6 +262,7 @@ function play(move) {
   // The rules are settled before anything moves on screen. Reactions wait until a fight is over.
   const react = () => {
     reward(event, move); paint(); announce(event); stirCrowd(event);
+    Taunts.react(event);
     if (event.taken) navigator.vibrate?.(event.taken === 'q' ? [30, 30, 60] : 25);
     if (match.mode !== 'trial' && match.mode !== 'local') {
       if (mover === match.human) { if (event.taken && event.taken !== 'p') bark('hurt', .6); else if (event.check && !event.mate) bark('checked', .7); }
@@ -291,10 +298,18 @@ function plannedFight(before, move, event) {
 // The same moves always give the same combo, so both online players see one row.
 const seedFrom = text => [...text].reduce((sum, letter) => Math.imul(sum ^ letter.charCodeAt(0), 16777619) >>> 0, 2166136261);
 function rivalSkill() { const index = cast.indexOf(match.foe); return index < 0 ? [0, .15, .5, .9][match.foe?.level] ?? .3 : index / (cast.length - 1); }
+// Combos start short and grow. Tougher opponents and bosses ask for more, and so does a long match between two people.
+function comboSize(piece) {
+  const base = { p: 3, n: 4, b: 4, r: 4, q: 5 }[piece] || 4;
+  if (['local', 'online'].includes(match.mode)) return base + Math.min(3, Math.floor(played.filter(move => move.capture !== undefined).length / 4));
+  return base + Math.floor(rivalSkill() * 4.5) + (match.foe?.boss ? 1 : 0);
+}
 async function brawl(before, move, event) {
-  const id = matchId, first = !progress.fought, taken = before.board[move.capture];
-  const { winner } = await Fight.start({ attacker: event.mover, piece: before.board[move.from], taken, you: match.human, arena: match.arena, seed: seedFrom(played.map(code).join()), skill: match.mode === 'local' ? 0 : rivalSkill(), first, n: played.length, send: match.mode === 'online' ? message => Online.send({ t: 'fight', ...message }) : null });
-  if (first) { progress.fought = true; save(); }
+  Fighters.setVisit(Math.random() < .25);
+  // The help shows for the first few fights.
+  const id = matchId, first = (progress.fights || 0) < 3, taken = before.board[move.capture];
+  const { winner } = await Fight.start({ attacker: event.mover, piece: before.board[move.from], taken, size: comboSize(taken.toLowerCase()), you: match.human, arena: match.arena, seed: seedFrom(played.map(code).join()), skill: match.mode === 'local' ? 0 : rivalSkill(), first, n: played.length, send: match.mode === 'online' ? message => Online.send({ t: 'fight', ...message }) : null });
+  if (first) { progress.fights = (progress.fights || 0) + 1; save(); }
   if (id !== matchId || !winner) return;
   match.wins ||= { w: 0, b: 0 }; match.wins[winner]++;
   if (winner !== match.human) return;
@@ -579,6 +594,7 @@ function title() {
   $('stop-replay').hidden = true;
   const saved = progress.match, stars = Object.values(progress.stars).reduce((sum, count) => sum + count, 0);
   $('go-continue').hidden = !saved;
+  showPlayer();
   if (saved) $('continue-note').textContent = (saved.mode === 'local' ? 'Two players' : 'vs ' + findFoe(saved).name) + ', move ' + (Math.floor(saved.moves.length / 2) + 1);
   $('run-note').textContent = progress.beaten >= cast.length ? 'Complete. The crown is yours' : 'Next: ' + cast[progress.beaten].name;
   $('trials-note').textContent = stars + ' of ' + trials.length * 3 + ' stars';
@@ -623,15 +639,18 @@ function openTraining() {
     paintIcon(icon, letter); node.lastChild.prepend(icon);
     return node;
   }));
-  $('training-note').textContent = progress.fastest ? 'Your best: ' + (progress.fastest / 1000).toFixed(2) + ' seconds for five symbols.' : '';
+  const bests = Object.entries(progress.quickest || (progress.fastest ? { 5: progress.fastest } : {})).map(([size, time]) => size + ' keys in ' + (time / 1000).toFixed(2) + ' s');
+  $('training-note').textContent = bests.length ? 'Your best: ' + bests.join(', ') + '.' : '';
   show('training'); $('training').scrollTop = 0;
 }
 async function practice() {
-  const form = new FormData($('training-form')), foes = 'pnbrq', places = ['dojo', 'neon', 'clock'], seed = Math.floor(Math.random() * 4294967296);
-  const { winner, time } = await Fight.start({ attacker: 'w', piece: form.get('fighter'), taken: foes[seed % 5], you: 'w', size: 5, arena: places[seed % 3], seed, skill: Number(form.get('skill')), practice: true });
-  const best = time !== null && (!progress.fastest || time < progress.fastest);
-  if (best) { progress.fastest = time; save(); }
-  $('training-note').textContent = winner === 'w' ? 'You won in ' + (time / 1000).toFixed(2) + ' seconds.' + (best ? ' New best!' : '') : winner ? 'Your rival was faster. Try again!' : '';
+  Fighters.setNames(null); Fighters.setVisit(true);
+  const form = new FormData($('training-form')), size = Number(form.get('length')), foes = 'pnbrq', places = ['dojo', 'neon', 'clock'], seed = Math.floor(Math.random() * 4294967296);
+  const { winner, time } = await Fight.start({ attacker: 'w', piece: form.get('fighter'), taken: foes[seed % 5], you: 'w', size, arena: places[seed % 3], seed, skill: Number(form.get('skill')), practice: true });
+  progress.quickest ||= progress.fastest ? { 5: progress.fastest } : {};
+  const best = time !== null && (!progress.quickest[size] || time < progress.quickest[size]);
+  if (best) { progress.quickest[size] = time; save(); }
+  $('training-note').textContent = winner === 'w' ? 'You won in ' + (time / 1000).toFixed(2) + ' seconds.' + (best ? ' New best!' : '') : winner ? 'Your rival got there first. Try again!' : '';
 }
 $('training-form').addEventListener('submit', event => { event.preventDefault(); practice(); });
 
@@ -686,7 +705,7 @@ function beginOnline(list) {
   const extra = match?.mode === 'online' && !result && list.length ? { score: match.score, combo: match.combo } : {};
   for (const id of ['result', 'promotion', 'paused']) if ($(id).open) $(id).close('');
   $('stop-replay').hidden = true;
-  begin({ mode: 'online', foe: { id: Chess.other(online.side), name: 'FRIEND', title: 'Playing online', intro: 'Your friend is across the board.', lose: 'Good game!', win: 'Good game!' }, human: online.side, arena: online.arena, again: true }, list.length ? { moves: list, extra } : null);
+  begin({ mode: 'online', foe: { id: online.face || Chess.other(online.side), name: online.name || 'FRIEND', title: 'Playing online', intro: 'Your friend is across the board.', lose: 'Good game!', win: 'Good game!' }, human: online.side, arena: online.arena, again: true }, list.length ? { moves: list, extra } : null);
   keepOnline();
 }
 function wantRematch() {
@@ -697,6 +716,27 @@ function wantRematch() {
 function tryRematch() { if (online?.role === 'host' && online.mine && online.theirs) { online.side = Chess.other(online.side); deal(); } }
 const moveList = list => Array.isArray(list) && list.length <= 1200 && list.every(item => typeof item === 'string' && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(item)) ? list : [];
 // Everything below comes from the other device, so nothing is trusted until the rules agree.
+const faceOf = value => Number.isInteger(value) && family[value] ? 'f' + value : '';
+// Each side asks the other who they are with a fresh random question. A reserved name must sign the answer.
+const oath = (role, question, name) => ['yab-chess', Online.code, role, question, name].join('|');
+async function tellWho(question) {
+  if (typeof question !== 'string' || !/^[0-9a-f]{32}$/.test(question)) return;
+  await nameReady;
+  const mine = online; if (!mine) return;
+  const card = { t: 'card', name: progress.name, look: progress.look, face: nameKey ? progress.me : null, proof: nameKey ? await Names.prove(nameKey, oath(mine.role, question, progress.name)) : '' };
+  if (online === mine) Online.send(card);
+}
+async function meetFriend(data) {
+  const mine = online, question = mine.question; let name = Names.clean(data.name), sure = false;
+  const entry = Names.owner(name);
+  if (entry) { sure = Boolean(question) && Names.exact(entry, name) && await Names.check(entry, oath(mine.role === 'host' ? 'guest' : 'host', question, name), data.proof); if (!sure) name = ''; }
+  if (online !== mine || mine.question !== question) return;
+  mine.name = name.length > 1 ? name : 'FRIEND'; mine.face = sure && faceOf(data.face) || (People.valid(data.look) ? data.look : '');
+  if (match?.mode !== 'online') return;
+  Object.assign(match.foe, { name: mine.name, id: mine.face || Chess.other(mine.side) });
+  for (const id of ['foe', 'versus']) { $(id + '-name').textContent = mine.name; drawFace($(id === 'foe' ? 'foe-face' : 'versus-foe'), match.foe.id, arenas[match.arena].wall); }
+  nameSides();
+}
 function hearFriend(type, data = {}) {
   if (!online) return;
   const host = online.role === 'host', playing = match?.mode === 'online';
@@ -706,7 +746,9 @@ function hearFriend(type, data = {}) {
   else if (type === 'failed') { if (playing) talk(data.why, 0); else { leaveOnline(); openFriend(); note(data.why); } }
   else if (type === 'full') { leaveOnline(); openFriend(); note('That game already has two players. Ask your friend for a new link.'); }
   else if (type === 'lost') { if (playing) talk('Connection lost. Getting your friend back…', 0); }
-  else if (type === 'linked') { if (!host) Online.send({ t: 'hello', moves: playing ? played.map(code) : [] }); }
+  else if (type === 'linked') { online.question = [...crypto.getRandomValues(new Uint8Array(16))].map(n => n.toString(16).padStart(2, '0')).join(''); Online.send({ t: 'who', q: online.question }); if (!host) Online.send({ t: 'hello', moves: playing ? played.map(code) : [] }); }
+  else if (type === 'who') tellWho(data.q);
+  else if (type === 'card') meetFriend(data);
   else if (type === 'hello' && host) {
     if (!playing) { deal(online.saved); return; }
     $('bubble').classList.remove('open');
@@ -726,6 +768,7 @@ function hearFriend(type, data = {}) {
     beginOnline(list);
   } else if (!playing) return;
   else if (type === 'fight') Fight.hear(data);
+  else if (type === 'taunt') { if (!result) Taunts.hear(data.i); }
   else if (type === 'move') {
     if (result) return;
     if (match.busy) { match.held = data; return; }
@@ -767,16 +810,24 @@ $('setup-form').addEventListener('submit', event => {
 });
 
 // --- Starting, saving and ending matches ---
+// Fans hold up signs with the names of the two sides, and people stand at the ringside.
+function nameSides() {
+  const { foe, human: me, mode } = match, rival = foe && (signWords[foe.id] || foe.name.split(' ')[0].slice(0, 7)), names = mode === 'trial' ? null : !foe ? { w: 'WHITE', b: 'BLACK' } : { [me]: 'YOU', [Chess.other(me)]: rival };
+  Scene.setNames(names); Fighters.setNames(names);
+  Fighters.setRing(mode === 'trial' || !foe ? null : { [me]: myFace(), [Chess.other(me)]: People.valid(foe.id) || /^f\d$/.test(foe.id) ? foe.id : '' });
+}
+const signWords = { kuro: 'KURO', dj: 'DJ Z', exe: 'EXE', tick: 'TICK', brass: 'BRASS', father: 'CLOCK', house: 'HOUSE' };
 async function begin(plan, resume = null) {
   if (!resume && plan.mode !== 'trial' && progress.match && !plan.again && !await ask('You have a saved match. Start a new one and lose it?')) return;
   demoId++; matchId++;
-  Fight.stop();
+  Fight.stop(); Taunts.close();
   const id = matchId;
   if (plan.mode !== 'online') leaveOnline();
   Scene.setOptions({ silent: false });
   match = { human: 'w', clock: 0, chaos: false, spin: false, ...plan, score: 0, combo: 0, hype: plan.mode === 'run' ? 30 : 0, used: 0, ...(resume?.extra || {}) };
   if (match.mode === 'quick') match.hype = Math.max(30, match.hype);
   setArena(match.arena || 'dojo');
+  nameSides();
   Sound.setTune(match.arena || 'dojo');
   Scene.setMood('calm');
   resetChaos();
@@ -788,7 +839,7 @@ async function begin(plan, resume = null) {
   if (match.foe && !resume) {
     show('versus');
     look(match.human);
-    drawFace($('versus-you'), 'you', '#3b2350'); drawFace($('versus-foe'), match.foe.id, arenas[match.arena].wall);
+    $('versus-me').textContent = progress.name; drawFace($('versus-you'), 'you', '#3b2350'); drawFace($('versus-foe'), match.foe.id, arenas[match.arena].wall);
     drawWords($('versus-mark'), 'VS', { size: 9 });
     $('versus-name').textContent = match.foe.name; $('versus-title').textContent = match.foe.title;
     $('versus-rank').textContent = (match.mode === 'run' ? 'Fight ' + (cast.indexOf(match.foe) + 1) + ' of ' + cast.length : match.mode === 'online' ? 'You play ' + sideName(match.human) : 'Quick match') + (Scene.ready ? ' · ' + share(match.human) + ' of the crowd is with you' : '');
@@ -810,10 +861,11 @@ function dress() {
   document.body.dataset.mode = mode;
   drawFace($('my-face'), local ? 'w' : 'you', '#3b2350');
   if (!trial) drawFace($('foe-face'), local ? 'b' : foe.id, arenas[match.arena].wall);
-  $('my-name').textContent = 'YOU';
+  $('my-name').textContent = progress.name;
   if (!trial && !local) { $('foe-name').textContent = foe.name; $('foe-title').textContent = foe.title; }
   if (local) $('foe-title').textContent = '';
   for (const id of ['retry', 'next', 'leave']) $(id).hidden = !trial || id === 'next';
+  $('taunt').hidden = trial; $('taunt-foe').hidden = !local; $('taunt').lastElementChild.textContent = local ? 'White' : 'Annoy them';
   $('rewind').hidden = trial || mode === 'online'; $('insight').hidden = local || mode === 'online'; $('restart').hidden = mode === 'online';
   $('quit-note').textContent = mode === 'online' ? 'This leaves the online game' : 'Your match is saved';
   $('insight').lastElementChild.textContent = trial ? 'Costs a star' : mode === 'run' ? powerCost.insight + ' hype' : 'Show a strong move';
@@ -949,12 +1001,14 @@ function openTrials() {
   show('trials');
 }
 function startTrial(index, falls = 0, hints = 0) {
-  const trial = trials[index];
+  // The chest in Crown Quest is one more trial, kept out of the trial list and its stars.
+  const trial = index === 'chest' ? Loot.chest : trials[index];
   begin({ mode: 'trial', trial, index, arena: 'dojo', step: 0, falls, hints, again: true });
   state = Chess.position(trial.fen); moves = Chess.legal(state);
   counts = new Map([[Chess.key(state, moves), 1]]);
   Scene.sync(state.board);
-  $('foe-name').textContent = 'TRIAL ' + (index + 1);
+  $('foe-name').textContent = index === 'chest' ? 'PUZZLE CHEST' : 'TRIAL ' + (index + 1);
+  $('leave').firstElementChild.textContent = index === 'chest' ? 'Back to the map' : 'All trials';
   $('foe-title').textContent = trial.goal;
   drawFace($('foe-face'), 'kuro', arenas.dojo.wall);
   layout(); paint();
@@ -996,12 +1050,13 @@ async function finishTrial(verdict) {
   const { index, falls, hints } = match, id = matchId;
   if (verdict.solved) {
     const stars = Math.max(1, 3 - falls - hints);
-    progress.stars[index] = Math.max(stars, progress.stars[index] || 0); save();
+    if (index !== 'chest') { progress.stars[index] = Math.max(stars, progress.stars[index] || 0); save(); }
     if (match.trial.belt !== 'green' && !progress.settings.flat) await Scene.finisher(state.board.indexOf('k'), 'w');
     if (id !== matchId) return;
     look('w');
     callout('SOLVED!', 'green'); Sound.play('win'); Scene.cheer(2); if (Scene.ready) Scene.confetti('w');
     talk('You did it! ' + '★'.repeat(stars) + '☆'.repeat(3 - stars), 0);
+    if (index === 'chest') { await wait(1500); if (id === matchId) { openTrialsFromGame(true); } return; }
     const next = index + 1 < trials.length;
     $('next').hidden = !next; if (next) $('next').focus({ preventScroll: true });
   } else { Sound.play('lose'); callout('MISSED', 'red', true); talk(verdict.why + ' Try again.', 0); match.falls++; $('retry').focus({ preventScroll: true }); }
@@ -1043,6 +1098,59 @@ function openSettings() {
 document.querySelectorAll('[data-setting]').forEach(input => input.addEventListener('change', () => { progress.settings[input.dataset.setting] = input.checked; applySettings(); save(); if (match) { Scene.sync(state.board); paint(); } }));
 $('pick-view').addEventListener('change', event => { progress.settings.flat = event.target.value === 'flat'; progress.settings.fine = event.target.value === 'fine'; applySettings(); save(); if (match) { Scene.sync(state.board); paint(); } });
 $('pick-fights').addEventListener('change', event => { progress.settings.fights = event.target.value; save(); });
+
+// --- Your player ---
+let lastLook = '', rolling = 0;
+function showPlayer() { $('player-tag').textContent = progress.name; drawFace($('player-face'), 'you', '#3b2350'); }
+function listPortraits() {
+  $('family-only').hidden = !nameKey; if (!nameKey) return;
+  $('pick-me').replaceChildren(radio('me', '', 'My character', !family[progress.me], '', progress.look), ...family.map((one, i) => radio('me', String(i), one.look, progress.me === i, '', 'f' + i)));
+}
+function openPlayer() {
+  $('player-name').value = progress.name; $('player-code').value = ''; $('player-lock').hidden = true; $('player-note').textContent = '';
+  listPortraits(); show('player'); $('player').scrollTop = 0; drawBody();
+}
+// The character breathes, and spins through a few others when randomized.
+function drawBody() {
+  if (document.body.dataset.screen !== 'player') return;
+  const now = performance.now(), c = $('player-body').getContext('2d'), spin = now < rolling; c.clearRect(0, 0, 64, 66);
+  c.fillStyle = '#0005'; c.fillRect(20, 60, 24, 3); People.draw(c, spin ? People.roll() : progress.look, 32, 62, now / 1000, !spin && now < rolling + 900 && rolling > 0);
+  setTimeout(drawBody, 70);
+}
+function wear(look) { lastLook = progress.look; progress.look = look; progress.me = null; $('player-back').disabled = false; save(); showPlayer(); listPortraits(); }
+$('player-roll').addEventListener('click', () => { wear(People.roll()); rolling = progress.settings.calm ? 0 : performance.now() + 650; });
+$('player-back').addEventListener('click', () => { if (lastLook) { wear(lastLook); rolling = 0; } });
+$('player-lucky').addEventListener('click', () => { $('player-name').value = Names.random(); $('player-lock').hidden = true; $('player-note').textContent = 'Press Save to keep it.'; });
+$('player-name').addEventListener('input', () => { const entry = Names.owner($('player-name').value); $('player-lock').hidden = !entry || !Names.exact(entry, $('player-name').value) || nameKey && progress.name === entry.name; $('player-note').textContent = ''; });
+$('player-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const name = Names.clean($('player-name').value), entry = Names.owner(name), code = $('player-code').value, note = text => { $('player-note').textContent = text; };
+  if (name.length < 2) { note('Use 2 to 14 letters or numbers.'); return; }
+  let key = null;
+  if (entry && nameKey && progress.name === name) key = nameKey;
+  else if (entry) {
+    if (!Names.exact(entry, name)) { note('That is too close to a taken name. Try another.'); return; }
+    if (!Names.safe) { note('This browser cannot check the code here. Open the game from its web link.'); return; }
+    $('player-lock').hidden = false;
+    if (!code.trim()) { note('That name is taken. Only its owner can use it.'); $('player-code').focus(); return; }
+    note('Checking…'); key = await Names.open(entry, code);
+    if (!key) { note('That code does not fit this name.'); return; }
+    progress.code = code;
+  }
+  if (!entry) { delete progress.code; progress.me = null; }
+  nameKey = key; progress.name = name; $('player-name').value = name; $('player-code').value = ''; $('player-lock').hidden = true;
+  save(); showPlayer(); listPortraits(); note(key ? 'Welcome, ' + name + '! The family portraits are yours to use.' : 'Saved. You are ' + name + '.');
+});
+$('pick-me').addEventListener('change', event => { progress.me = event.target.value === '' ? null : Number(event.target.value); save(); showPlayer(); });
+// A reserved name is unlocked again each time the game opens, with the code kept on this device.
+const nameReady = (async () => {
+  const entry = Names.owner(progress.name);
+  if (entry) {
+    if (Names.exact(entry, progress.name) && progress.code && Names.safe) nameKey = await Names.open(entry, progress.code);
+    if (!nameKey) { progress.name = Names.random(); if (Names.safe) { delete progress.code; progress.me = null; save(); } }
+  }
+  showPlayer(); if (match && match.mode !== 'local') { $('my-name').textContent = progress.name; drawFace($('my-face'), 'you', '#3b2350'); nameSides(); }
+})();
 $('pick-skin').addEventListener('change', event => { wearSkin(event.target.value); save(); paint(); });
 $('paused').addEventListener('close', async () => {
   const choice = $('paused').returnValue;
@@ -1054,10 +1162,10 @@ $('paused').addEventListener('close', async () => {
   else if (choice === 'quit') { if (match?.mode === 'trial') openTrialsFromGame(); else { saveMatch(); title(); } }
 });
 function pause() { if (!inMatch() || match.replaying || $('result').open) return; match.pausedAt = performance.now(); $('paused').returnValue = 'resume'; $('paused').showModal(); }
-function openTrialsFromGame() { matchId++; match = null; openTrials(); attract(); }
+function openTrialsFromGame(solved) { const chest = match?.index === 'chest'; matchId++; match = null; if (!chest) openTrials(); else if (solved === true) Quest.chestOpened(); else Quest.open(); attract(); }
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && inMatch() && !document.querySelector('dialog[open]')) { event.preventDefault(); if (selected >= 0) { selected = -1; paint(); } else pause(); } });
 for (const [id, run] of Object.entries({
-  'go-run': openRun, 'go-trials': openTrials, 'go-quick': () => openSetup('quick'), 'go-friend': () => openFriend(), 'go-local': () => openSetup('local'), 'join-invite': () => joinOnline($('join-code').value),
+  'go-run': openRun, 'go-quest': () => Quest.open(), 'guide-quest': () => Quest.open(), 'go-trials': openTrials, 'go-quick': () => openSetup('quick'), 'go-friend': () => openFriend(), 'go-local': () => openSetup('local'), 'join-invite': () => joinOnline($('join-code').value),
   'copy-link': async () => { const box = $('invite-link'); try { await navigator.clipboard.writeText(box.value); } catch { box.select(); document.execCommand('copy'); } $('copy-link').textContent = 'Copied'; setTimeout(() => { $('copy-link').textContent = 'Copy link'; }, 1600); },
   'share-link': () => navigator.share({ title: 'YAB Chess', text: 'Play me at chess!', url: $('invite-link').value }).catch(() => {}), 'go-settings': openSettings, 'go-guide': openGuide, 'go-training': openTraining, 'guide-training': openTraining, 'see-storm': () => Fight.watch('storm', 'w', 'q'), 'see-finish': () => Fight.watch('finish', 'w', 'q'), 'guide-run': openRun, 'guide-trials': openTrials, 'guide-quick': () => openSetup('quick'), 'guide-friend': () => openFriend(), 'go-continue': resumeMatch,
   pause, insight, rewind, claim: claimDraw, retry: () => startTrial(match.index, match.falls, match.hints), next: () => startTrial(match.index + 1), leave: openTrialsFromGame,
@@ -1069,6 +1177,7 @@ addEventListener('pointerdown', () => Sound.unlock(), { capture: true });
 addEventListener('keydown', () => Sound.unlock(), { capture: true });
 document.addEventListener('click', event => { if (event.target.closest('button') && !event.target.closest('#board')) Sound.play('click'); });
 addEventListener('pagehide', saveMatch);
+$('go-player').addEventListener('click', openPlayer); $('guide-player').addEventListener('click', openPlayer);
 setInterval(() => { if (match && anchor !== null && !match.pausedAt && !expired()) paintClocks(); }, 200);
 
 drawWords($('logo-top'), 'YAB CHESS', { size: 10 });

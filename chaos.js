@@ -33,6 +33,8 @@ function resetChaos() {
 
 function pickDuel() {
   const games = duelChoices.filter(choice => choice.checked).map(choice => choice.value);
+  // The piece fights are the star of Chaos Mode, so they come up at least half the time.
+  if (games.includes('combo') && Math.random() < .5) return 'combo';
   return games[Math.floor(Math.random() * games.length)] || 'parry';
 }
 

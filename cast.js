@@ -42,7 +42,6 @@ const beltNames = { white: ['WHITE BELT', 'Mate in 1'], green: ['GREEN BELT', 'W
 
 // Portraits are 32 by 32 pixels, drawn from rectangles. `r` paints and `m` paints both sides at once.
 const faces = {
-  you(r, m) { r('#5b3b8c', 4, 25, 24, 7); r('#ffd681', 9, 9, 14, 17); m('#d99956', 9, 22, 2, 4); m('#1d1526', 12, 15, 2, 4); r('#99624b', 13, 22, 6, 1); r('#fff3c9', 10, 10, 5, 2); r('#c42f45', 8, 5, 16, 5); m('#c42f45', 8, 3, 3, 3); r('#c42f45', 14, 2, 4, 4); r('#ffd34d', 8, 9, 16, 2); r('#fff', 15, 6, 2, 2); },
   pip(r, m) { r('#4c8a5a', 6, 25, 20, 7); r('#e8b48a', 9, 11, 14, 14); m('#e8b48a', 7, 16, 2, 4); r('#c9582f', 8, 6, 16, 6); r('#c9582f', 12, 4, 9, 3); r('#e87a3f', 12, 6, 7, 2); m('#fff', 11, 15, 4, 4); m('#1d1526', 13, 16, 2, 3); r('#8a3a34', 13, 21, 6, 2); r('#fff', 14, 21, 2, 1); m('#d98860', 10, 20, 2, 1); r('#8d96a8', 22, 1, 7, 5); r('#ccd3df', 24, 0, 4, 3); r('#f0a33c', 29, 2, 2, 1); r('#1d1526', 26, 1, 1, 1); },
   granny(r, m) { r('#8c4a78', 5, 25, 22, 7); r('#fff', 12, 25, 8, 2); r('#f0c8a4', 9, 10, 14, 15); r('#d9d6e6', 7, 6, 18, 6); r('#eceaf5', 11, 2, 10, 5); m('#d9d6e6', 6, 9, 3, 8); m('#7ad0ff', 10, 14, 5, 5); m('#eafaff', 11, 15, 3, 3); m('#1d1526', 12, 16, 1, 2); r('#c98c3f', 15, 15, 2, 1); r('#b0392f', 13, 21, 6, 1); m('#d49a7a', 10, 20, 1, 2); r('#ff4b5f', 21, 3, 4, 3); r('#ffd34d', 22, 4, 1, 1); },
   kuro(r, m) { r('#1c1a26', 4, 24, 24, 8); r('#c3382c', 14, 24, 4, 8); r('#c99468', 9, 9, 14, 16); r('#17141f', 8, 4, 16, 6); r('#17141f', 14, 1, 4, 4); r('#c3382c', 8, 9, 16, 2); m('#17141f', 10, 14, 5, 1); m('#1d1526', 11, 16, 3, 1); r('#e6e2ea', 11, 20, 10, 2); r('#e6e2ea', 13, 22, 6, 6); m('#e6e2ea', 10, 21, 2, 3); r('#a3543f', 21, 11, 1, 6); },
@@ -55,6 +54,14 @@ const faces = {
   house(r, m) { r('#2a0f38', 3, 2, 26, 30); r('#5b1a63', 1, 0, 30, 6); r('#ffce5a', 5, 2, 22, 2); r('#0c0518', 5, 8, 22, 16); m('#ff2d78', 7, 11, 6, 2); m('#ff2d78', 8, 13, 5, 2); m('#fff', 11, 12, 1, 2); r('#ff2d78', 9, 20, 14, 1); for (let i = 0; i < 7; i++) r('#ff2d78', 9 + i * 2, 21 - i % 2 * 2, 1, 1); r('#5b1a63', 3, 25, 26, 4); r('#ff4b5f', 7, 26, 3, 2); r('#4ffbe0', 12, 26, 3, 2); r('#ffd34d', 17, 26, 3, 2); r('#17081f', 23, 25, 2, 3); }
 };
 function drawFace(canvas, id, backdrop = '#241a33') {
+  if (id === 'you') id = myFace();
+  // The four real portraits keep every pixel, at their own size.
+  const real = family[/^f\d$/.test(id) ? id[1] : -1];
+  canvas.classList.toggle('real', Boolean(real));
+  if (real) {
+    if (!real.image.complete) { real.image.addEventListener('load', () => drawFace(canvas, id), { once: true }); return; }
+    canvas.width = canvas.height = 40; const c = canvas.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(real.image, 0, 0); return;
+  }
   canvas.width = canvas.height = 32;
   const ctx = canvas.getContext('2d');
   const r = (color, x, y, w, h) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
@@ -63,7 +70,8 @@ function drawFace(canvas, id, backdrop = '#241a33') {
   ctx.globalAlpha = .18;
   for (let i = -32; i < 32; i += 8) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(i, 32); ctx.lineTo(i + 32, 0); ctx.lineTo(i + 36, 0); ctx.lineTo(i + 4, 32); ctx.fill(); }
   ctx.globalAlpha = 1;
-  if (faces[id]) faces[id](r, m);
+  if (People.valid(id)) People.draw(ctx, id, 16, 57);
+  else if (faces[id]) faces[id](r, m);
   else { const letter = { 1: 'p', 2: 'n', 3: 'r', 4: 'q', w: 'K', b: 'k' }[id], sprite = document.createElement('canvas'); paintIcon(sprite, letter); ctx.drawImage(sprite, 7, 6); }
 }
 

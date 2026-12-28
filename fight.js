@@ -9,10 +9,11 @@ const Fight = (() => {
     T: ['Triangle', 'M12 2.5 22.5 21H1.5z'], X: ['Cross', 'M5.5 2 12 8.5 18.5 2 22 5.5 15.5 12 22 18.5 18.5 22 12 15.5 5.5 22 2 18.5 8.5 12 2 5.5z'], S: ['Square', 'M3 3H21V21H3z'], O: ['Circle', 'M12 2A10 10 0 1 1 12 22A10 10 0 1 1 12 2z']
   };
   const order = Object.keys(signs), lengths = { p: 3, n: 4, b: 4, r: 5, q: 6 };
-  // Two people can share a keyboard: W A S D with T F G H, and the arrows with I J K L.
+  // Alone, the keys come from controls.js. Two people can share a keyboard: W A S D with T F G H, and the arrows with I J K L.
   const keys = { w: { w: 'U', s: 'D', a: 'L', d: 'R', t: 'T', g: 'X', f: 'S', h: 'O' }, b: { arrowup: 'U', arrowdown: 'D', arrowleft: 'L', arrowright: 'R', i: 'T', k: 'X', j: 'S', l: 'O' } };
   const padButtons = { 12: 'U', 13: 'D', 14: 'L', 15: 'R', 3: 'T', 0: 'X', 2: 'S', 1: 'O' };
   const other = side => side === 'w' ? 'b' : 'w';
+  const tries = 3;
   let bout = null, frameId = 0, last = 0, mail = {}, held = [];
 
   // Both devices build the same row from the same seed.
@@ -26,7 +27,7 @@ const Fight = (() => {
     }
     return row;
   }
-  const picture = sign => `<svg class="sign ${sign}" viewBox="0 0 24 24" aria-hidden="true"><path d="${signs[sign][1]}"/></svg>`;
+  const picture = sign => `<svg class="sign sym ${sign}" viewBox="0 0 24 24" aria-hidden="true"><path d="${signs[sign][1]}"/></svg>`;
 
   function buildPad(side) {
     const pad = node('fight-' + side).querySelector('.pad');
@@ -36,7 +37,7 @@ const Fight = (() => {
       for (const sign of group) {
         const button = document.createElement('button');
         button.type = 'button'; button.dataset.sign = sign; button.setAttribute('aria-label', signs[sign][0]);
-        button.innerHTML = picture(sign) + '<kbd></kbd>';
+        button.innerHTML = picture(sign) + '<span class="cap"></span>';
         button.addEventListener('pointerdown', event => { event.preventDefault(); press(padSide(side), sign); });
         // Screen readers and switch controls send a click without a pointer.
         button.addEventListener('click', event => { if (!event.detail) press(padSide(side), sign); });
@@ -48,16 +49,18 @@ const Fight = (() => {
   // Alone or online there is one pad, and it belongs to whichever side you play.
   const padSide = slot => bout?.you === 'both' ? slot : bout?.you;
 
+  const keyOf = (slot, sign) => bout.you === 'both' ? Object.keys(keys[slot]).find(key => keys[slot][key] === sign) : Controls.keys()[sign];
   function dress() {
     const both = bout.you === 'both';
     dialog.classList.toggle('shared', both);
     node('fight-b').hidden = !both;
     for (const slot of both ? ['w', 'b'] : ['w']) {
       const area = node('fight-' + slot);
-      area.querySelector('.inputs').innerHTML = bout.row.map(sign => `<li>${picture(sign)}<i></i><i></i></li>`).join('');
-      area.querySelectorAll('button').forEach(button => { const found = Object.entries(keys[both ? slot : 'b']).find(([, sign]) => sign === button.dataset.sign)[0]; button.lastChild.textContent = { arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→' }[found] || found.toUpperCase(); });
+      area.querySelector('.inputs').style.setProperty('--n', bout.size);
+      area.querySelector('.inputs').innerHTML = bout.row.map(sign => `<li>${picture(sign)}${Controls.cap(keyOf(slot, sign), sign)}<i></i><i></i></li>`).join('');
+      area.querySelectorAll('button').forEach(button => { button.lastChild.outerHTML = Controls.cap(keyOf(slot, button.dataset.sign), button.dataset.sign); });
     }
-    node('fight-help').textContent = both ? 'Same combo for both. First to finish it wins the fight!' : 'Enter the combo in order. Finish it before your rival!';
+    node('fight-help').textContent = both ? 'Same combo for both. First to finish wins. Three mistakes break it!' : document.body.dataset.input === 'keys' ? 'Press the keys you see, left to right. Three mistakes break the combo!' : 'Tap the combo in order. Three mistakes break it!';
     node('fight-help').hidden = !bout.first && !bout.practice;
     showRow();
   }
@@ -69,8 +72,10 @@ const Fight = (() => {
       area.classList.toggle('stunned', live && mine.stun > bout.age);
       [...area.querySelector('.inputs').children].forEach((item, i) => {
         item.className = i < mine.i ? 'done' : i === mine.i && live ? 'now' : '';
-        item.children[1].className = i < mine.i ? side : ''; item.children[2].className = i < rival.i ? other(side) : '';
+        item.children[2].className = i < mine.i ? side : ''; item.children[3].className = i < rival.i ? other(side) : '';
       });
+      const left = Math.max(0, tries - mine.slips), hearts = area.querySelector('.tries');
+      hearts.textContent = '♥'.repeat(left) + '♡'.repeat(tries - left); hearts.setAttribute('aria-label', left + ' mistakes left');
       area.querySelector('.inputs').setAttribute('aria-label', 'Combo: ' + bout.row.map(sign => signs[sign][0]).join(', ') + '. ' + mine.i + ' done');
     }
   }
@@ -81,7 +86,7 @@ const Fight = (() => {
     const run = bout.run[side];
     if (run.done !== null || run.out || run.stun > bout.age) return;
     const hit = sign === bout.row[run.i];
-    if (hit) run.i++; else { run.stun = bout.age + .38; run.slips++; }
+    if (hit) run.i++; else { run.stun = bout.age + .38; if (++run.slips >= tries) { run.out = true; run.outAt = bout.age; Sound.play('lose'); } }
     bout.events.push({ at: bout.age, side, hit, n: run.i });
     Sound.play(hit ? 'jab' : 'nope', run.i);
     if (bout.you === side) navigator.vibrate?.(hit ? 12 : 40);
@@ -95,15 +100,18 @@ const Fight = (() => {
     if (!bout || bout.phase !== 'race') return;
     const { run, attacker, send, you } = bout, now = bout.age * 1000;
     if (!send) {
-      const winner = ['w', 'b'].find(side => run[side].done !== null);
+      const winner = ['w', 'b'].find(side => run[side].done !== null), broke = ['w', 'b'].find(side => run[side].out);
       if (winner) win(winner);
+      // A broken combo stays on screen for a moment before the other side cashes in.
+      else if (broke) { if (bout.age > run[broke].outAt + .8) win(other(broke)); }
       else if (bout.age > bout.limit) win(run.w.i === run.b.i ? attacker : run.w.i > run.b.i ? 'w' : 'b');
       return;
     }
     const mine = run[you], theirs = run[other(you)];
-    if (mine.done === null && !mine.out && (bout.age > bout.limit || theirs.done !== null && now > theirs.done)) { mine.out = true; report(); }
+    if (mine.done === null && !mine.out && (bout.age > bout.limit || theirs.done !== null && now > theirs.done)) { mine.out = true; mine.outAt = bout.age; report(); }
     if (mine.done !== null && theirs.done !== null) win(mine.done === theirs.done ? attacker : mine.done < theirs.done ? you : other(you));
-    else if (mine.out) win(other(you));
+    // Both can fail at nearly the same moment, so wait briefly for the other device before deciding.
+    else if (mine.out) { if (theirs.done !== null) win(other(you)); else if (theirs.out) win(attacker); else if (bout.age > mine.outAt + .8) win(other(you)); }
     else if (theirs.out || mine.done !== null && now > mine.done + 4500) win(you);
   }
   function win(side) {
@@ -120,22 +128,25 @@ const Fight = (() => {
 
   function rivalTurn() {
     const run = bout.run[other(bout.you)];
-    if (bout.age < run.next || run.done !== null) return;
+    if (bout.age < run.next || run.done !== null || run.out) return;
     const wrong = Math.random() < .13 - bout.skill * .1, pace = (1.02 - bout.skill * .56) * (.75 + Math.random() * .5);
     press(other(bout.you), wrong ? 'none' : bout.row[run.i]);
+    if (!bout) return;
     run.next = bout?.age + pace + (wrong ? .4 : 0);
   }
   // Game controllers: the first belongs to you, or to White when two people share a screen.
   function readControllers() {
     (navigator.getGamepads?.() || []).forEach((pad, slot) => {
       if (!pad) return;
-      for (const [button, sign] of Object.entries(padButtons)) { const down = pad.buttons[button]?.pressed, id = slot + ':' + button; if (down && !held[id]) press(bout?.you === 'both' ? slot ? 'b' : 'w' : bout?.you, sign); held[id] = down; }
+      for (const [button, sign] of Object.entries(padButtons)) { const down = pad.buttons[button]?.pressed, id = slot + ':' + button; if (down && !held[id]) { Controls.use('pad'); press(bout?.you === 'both' ? slot ? 'b' : 'w' : bout?.you, sign); } held[id] = down; }
     });
   }
 
   function step(seconds) {
     bout.age += seconds; bout.time += seconds;
     if (bout.watch) { while (bout.cues[bout.heard]?.[0] <= bout.age) Sound.play(...bout.cues[bout.heard++].slice(1)); if (bout.age >= bout.length) stop(); return; }
+    if (bout.phase === 'intro' && !bout.woken && bout.age > .3) { bout.woken = 1; Sound.play('castle'); }
+    if (bout.phase === 'intro' && bout.woken === 1 && bout.age > .68) { bout.woken = 2; Sound.play('smash', .9); }
     if (bout.phase === 'intro' && bout.age >= bout.wait) { bout.phase = 'race'; bout.age = 0; Sound.play('versus'); showRow(); }
     else if (bout.phase === 'race') { if (!bout.send && bout.you !== 'both') rivalTurn(); settle(); if (!bout || bout.phase !== 'race') return; const stunned = Object.values(bout.run).some(run => run.stun > bout.age); if (stunned !== bout.stunned) { bout.stunned = stunned; showRow(); } }
     else if (bout.phase === 'super') { while (bout.cues[bout.heard]?.[0] <= bout.age) Sound.play(...bout.cues[bout.heard++].slice(1)); if (bout.age >= bout.length) stop(); }
@@ -193,10 +204,10 @@ const Fight = (() => {
   dialog.addEventListener('keydown', event => {
     if (!bout || event.repeat || event.key === 'Escape' || event.key === 'Tab') return;
     if (bout.watch) { if (bout.age > .4) stop(); return; }
-    const key = event.key.toLowerCase(), side = keys.w[key] ? 'w' : keys.b[key] ? 'b' : '';
-    if (!side) return;
-    event.preventDefault();
-    press(bout.you === 'both' ? side : bout.you, keys[side][key]);
+    const key = event.key.toLowerCase(), shared = bout.you === 'both', side = shared ? keys.w[key] ? 'w' : keys.b[key] ? 'b' : '' : bout.you, sign = shared ? keys[side]?.[key] : Controls.sign(key);
+    if (!sign) return;
+    event.preventDefault(); Controls.use('keys');
+    press(side, sign);
   });
 
   const fresh = next => ({ i: 0, done: null, out: false, stun: 0, slips: 0, next });
@@ -206,7 +217,7 @@ const Fight = (() => {
     // plan: attacker, piece, taken, you ('w', 'b' or 'both'), seed, arena, skill 0 to 1, and send and n online.
     start(plan) {
       const { attacker, piece, taken, seed, you } = plan, size = plan.size || lengths[taken.toLowerCase()] || 4, head = .75 + Math.random() * .3;
-      const next = { ...plan, size, row: sequence(seed, size), letters: { [attacker]: piece, [other(attacker)]: taken }, left: you === 'b' ? 'b' : 'w', limit: 9 + size, wait: plan.first ? 3 : 1.15, run: { w: fresh(head), b: fresh(head) }, events: [] };
+      const next = { ...plan, size, row: sequence(seed, size), letters: { [attacker]: piece, [other(attacker)]: taken }, left: you === 'b' ? 'b' : 'w', limit: Math.round(6.5 + size * .85), wait: plan.first ? 3.4 : 1.9, run: { w: fresh(head), b: fresh(head) }, events: [] };
       const promise = open(next);
       if (plan.send && mail[plan.n]) { Object.assign(bout.run[other(you)], mail[plan.n]); }
       mail = {};
@@ -214,7 +225,7 @@ const Fight = (() => {
     },
     // Progress from the other device. It can arrive before this side has opened the fight.
     hear(data) {
-      if (!Number.isInteger(data.n) || !Number.isInteger(data.i) || data.i < 0 || data.i > 6) return;
+      if (!Number.isInteger(data.n) || !Number.isInteger(data.i) || data.i < 0 || data.i > 12) return;
       const done = Number.isInteger(data.done) && data.done > 0 && data.done < 60000 ? data.done : null, news = { i: data.i, done, out: data.out === true };
       if (!bout?.send || bout.n !== data.n) { mail = { [data.n]: news }; return; }
       const run = bout.run[other(bout.you)];
