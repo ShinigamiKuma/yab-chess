@@ -1,11 +1,12 @@
 # YAB Chess: Crown Run
 
-Open [index.html](index.html) in Edge or another modern browser. It runs offline with no install, except for online play. This folder is separate from the earlier builds in `Chess` and `Chess-Claude`, and nothing here changes them. To go back, open the old one. To remove this version, delete this folder.
+Open [index.html](index.html) in Edge or another modern browser. It runs offline with no install, except for online play. This is a test version: expect some bugs.
 
 ## Modes
 
 - **Crown Run.** Ten original opponents across four arenas, each with a portrait, a voice and a way of playing. Beating one unlocks the next. Bosses unlock piece sets. Wins are graded S, A, B or C.
 - **Crown Quest.** A real-time side-scrolling adventure. Your knight fights through World 1: three stages, a chest locked by a mate in 2, and a boss. Stages give XP and gear. Gear never changes a chess match.
+- **Story: Crown World.** A 3D world with waves of rivals, levels up to 25, gear in grades from D to SS, a skill tree, typed combos and two star sign bosses, Sagittarius and Taurus. Name, coins and save are shared with chess.
 - **Dojo Trials.** Twenty puzzles in four belts, starting with mate in 1 and ending with mate in 3. The original Royal Fork is Trial 6. A wrong move explains itself.
 - **Quick Match.** Four sparring levels plus every opponent you have beaten, either side, optional clock.
 - **Play a Friend.** Online on two devices with an invite link, or on one screen.
@@ -28,9 +29,13 @@ Touch: slide the pad on the left to move, then HIT, JUMP and three skills on the
 
 Damage is Attack × 100 ÷ (100 + Defense). A boss drops a common item 60% of the time, uncommon 28%, epic 10% and a Crown Relic 2%. Luck raises the relic chance, and the 40th boss without a relic always drops one. A second copy of an item makes it 10% stronger, up to level 5. `loot.js` holds every number.
 
+## Crown World controls
+
+W A S D walk, Space jumps, Enter or Shift rolls. Arrows: left is the sword, up lifts, down blocks, right is Checkmate when the golden bar is full. 1, 2 and 3 are powers, Tab opens the hero, ? shows the keys, Escape goes back. Combos are directions, then a hit. On a phone, everything is on the screen. A beaten boss falls to his knees: finish him with Checkmate. They say taunting him is worth the risk.
+
 ## Your player
 
-Everyone starts with a random character and a made-up nickname. **Your player** on the title screen changes both. The character is your portrait, stands at the ringside in capture fights and is what a friend sees online. It is saved in this browser only.
+Everyone starts with a random character and a made-up nickname. **Your player** on the title screen changes both. The character is your portrait, stands at the ringside in capture fights and is what a friend sees online. It is saved in this browser only. **Save my game** locks a player with a nickname and a password, and makes a save file to carry to another device. Nobody can bring back a forgotten password.
 
 Some nicknames are reserved. Each has a lock in `reserved.js` that opens with its owner's code, which is not in these files. Online, the owner's browser signs a fresh challenge, so a changed copy of the game cannot use the name. Other nicknames are not unique: two people can pick the same one.
 
@@ -50,14 +55,14 @@ The crowd splits at random each match, from even to nearly one-sided. Fans hold 
 
 Captures, checks and forks build a combo, a score and **hype**. In the Crown Run, hype pays for **Insight** (shows a strong move) and **Rewind** (takes back a turn). Both are free in Quick Match but lower the final score. None of this changes the rules of chess.
 
-Matches save after every move, so **Continue** picks up where you left off. Progress lives in this browser only.
+Matches save after every move, so **Continue** picks up where you left off. Clearing the browser deletes progress, so make a save file now and then.
 
 Settings also include music, effects and calm effects (no shake, slow motion or flashes). Calm effects start on when the system asks for reduced motion.
 
 ## Put it online with GitHub Pages
 
 1. On github.com, choose **New repository**. Name it `yab-chess`, choose **Public**, and create it.
-2. Choose **uploading an existing file** and drag in every file from this folder. Commit.
+2. Choose **uploading an existing file** and drag in every file and the `Crown-World` folder. Commit.
 3. Open **Settings**, then **Pages**. Under **Branch**, choose `main` and `/ (root)`, then **Save**.
 4. After a minute or two the game is at `https://YOUR-NAME.github.io/yab-chess/`.
 
@@ -74,6 +79,8 @@ The two browsers connect directly to each other. The free public PeerJS service 
 | `cast.js`, `trials.js` | Opponents, portraits, dialogue and puzzles |
 | `voxels.js`, `scene.js` | 3D models and arenas, built from code, and the renderer |
 | `online.js` | Connects two browsers for online play |
+| `Crown-World` | The 3D world, in a folder of its own |
+| `story.js`, `vault.js`, `backup.js` | The Story button, players with passwords, and save files |
 | `sculpt.js` | The Deluxe 3D pieces |
 | `fight.js`, `fighters.js` | The capture fights: the race, and the drawing |
 | `quest.js`, `loot.js` | Crown Quest: the map, gear and action stages, and all of its numbers |

@@ -118,12 +118,15 @@ const Fight = (() => {
     const { attacker, letters, left } = bout;
     Object.assign(bout, { phase: 'super', age: 0, winner: side, heard: 0 });
     bout.show = { hero: letters[side], foe: letters[other(side)], mirror: side !== left, clean: side === attacker, quick: letters[other(attacker)].toLowerCase() === 'p', arena: bout.arena, seed: bout.seed, edge: 0 };
-    bout.length = Fighters.superTime(bout.show);
-    const lead = bout.show.quick ? .45 : .85, hit = lead + Fighters.strikes[letters[side].toLowerCase()];
-    bout.cues = [[0, 'power'], [lead, 'windup'], [hit, 'smash', 1.7], [hit + .2, 'cheer', 2], ...(bout.show.clean ? [] : [[hit + 1.62, 'smash', 1], [hit + 1.7, 'boo']])];
-    if (letters[side].toLowerCase() === 'q') for (let i = 0; i < 4; i++) bout.cues.push([lead + .2 + i * .2, 'jab', i + 2]);
-    bout.cues.sort((a, b) => a[0] - b[0]);
+    // Every piece has two special moves. The seed picks one, so both screens of an online match show the same.
+    bout.second = bout.show.clean && (bout.seed >>> 4) % 10 < (bout.show.quick ? 2 : 5);
+    bout.length = bout.second ? Finishers.time(letters[side].toLowerCase()) : Fighters.superTime(bout.show); bout.cues = bout.second ? Finishers.cues(letters[side].toLowerCase()) : superCues(bout.show);
     showRow();
+  }
+  function superCues({ hero, clean, quick }) {
+    const lead = quick ? .45 : .85, hit = lead + Fighters.strikes[hero.toLowerCase()], cues = [[0, 'power'], [lead, 'windup'], [hit, 'smash', 1.7], [hit + .2, 'cheer', 2], ...(clean ? [] : [[hit + 1.62, 'smash', 1], [hit + 1.7, 'boo']])];
+    if (hero.toLowerCase() === 'q') for (let i = 0; i < 4; i++) cues.push([lead + .2 + i * .2, 'jab', i + 2]);
+    return cues.sort((a, b) => a[0] - b[0]);
   }
 
   function rivalTurn() {
@@ -156,6 +159,7 @@ const Fight = (() => {
     dialog.classList.toggle('wide', !edge);
     Fighters.paint(view, edge, bout.time, bout.calm, () => {
       if (bout.watch) return bout.watch(bout.from + bout.age * bout.rate);
+      if (bout.phase === 'super' && bout.second) return Finishers.draw(bout.show.hero.toLowerCase(), { ...bout.show, edge }, Math.min(bout.age, bout.length - .01));
       if (bout.phase === 'super') return Fighters.superMove({ ...bout.show, edge }, bout.age);
       return Fighters.race({ ...bout, edge });
     });
@@ -231,6 +235,11 @@ const Fight = (() => {
       const run = bout.run[other(bout.you)];
       for (let i = run.i + 1; i <= news.i; i++) bout.events.push({ at: bout.age, side: other(bout.you), hit: true, n: i });
       if (bout.phase === 'race' || bout.phase === 'intro') { Object.assign(run, news, { i: Math.max(run.i, news.i) }); showRow(); settle(); }
+    },
+    // Shows one of a piece's two special moves, outside a match.
+    special(letter, second) {
+      const kind = letter.toLowerCase(), show = { hero: letter.toUpperCase(), foe: 'p', mirror: false, clean: true, quick: false, arena: 'dojo', seed: 1, edge: 0 };
+      return open({ from: 0, rate: 1, length: second ? Finishers.time(kind) : Fighters.superTime(show), cues: second ? Finishers.cues(kind) : superCues(show), watch: time => second ? Finishers.draw(kind, show, time) : Fighters.superMove(show, time) });
     },
     watch(name, side, kind) {
       const scenes = { storm: { from: 2.85, to: 6.4, rate: 1, cues: [[.65, 'smash', 1.8], [1, 'smash', 1], [1.5, 'rise'], [2.3, 'win']] }, finish: { from: .9, to: 6.7, rate: 1.3, cues: [[.2, 'tension'], [.9, 'combo', 1], [1.2, 'combo', 3], [1.5, 'combo', 5], [1.7, 'smash', 1.5], [3.05, 'smash', 1.8], [3.5, 'cheer', 2]] } }, scene = scenes[name];

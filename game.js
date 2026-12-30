@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 const board = $('board'), world = $('world');
 const pieceNames = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
-const pieceMoves = { p: 'one step forward', n: 'jumps in an L', b: 'diagonals', r: 'straight lines', q: 'any direction', k: 'one step any way' };
+const pieceMoves = { p: 'one step forward', n: 'jumps in an L', b: 'diagonal, any distance', r: 'straight, any distance', q: 'any way, any distance', k: 'any way, but only ONE step' };
 const capital = text => text[0].toUpperCase() + text.slice(1);
 const pieceValue = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const powerCost = { insight: 30, rewind: 45 };
@@ -11,19 +11,37 @@ arenas.void = { name: 'The Back Room', sky: '#0d0616', wall: '#23122f', trim: '#
 arenas.dojo.accent = '#ffb45e';
 
 // --- Saved progress ---
-const store = 'yab-chess-ultimate';
-const progress = { beaten: 0, best: {}, stars: {}, skin: 'classic', settings: { music: true, effects: true, dots: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, scan: false, flat: false, fine: false, fights: 'all', taunts: true }, match: null };
+const store = 'yab-movement-room'; // Its own save, so the real game's progress is never touched.
+const blank = () => ({ coins: 1000, beaten: 0, best: {}, stars: {}, prizes: {}, brain: {}, skin: 'classic', settings: { music: true, effects: true, dots: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, scan: false, flat: false, fine: false, fights: 'all', taunts: true }, match: null });
+const progress = blank();
 try {
-  const saved = JSON.parse(localStorage.getItem(store) || '{}');
+  const saved = JSON.parse(localStorage.getItem(store) || localStorage.getItem('yab-chess-ultimate') || '{}');
   Object.assign(progress, saved, { settings: { ...progress.settings, ...saved.settings } });
 } catch { /* The game still works when a browser blocks storage. */ }
 // Everyone starts with a random character and nickname.
 if (!People.valid(progress.look)) progress.look = People.roll();
 if (Names.clean(progress.name).length < 2) progress.name = Names.random();
+progress.shop = Shop.load(progress.shop);
 let nameKey = null;
 // The four real portraits belong to the people with reserved names.
 const myFace = () => nameKey && family[progress.me] ? 'f' + progress.me : progress.look;
-function save() { try { localStorage.setItem(store, JSON.stringify(progress)); } catch { /* Nothing to do. */ } }
+// A guest is saved as plain text here. A signed-in player is saved by vault.js, locked with their password.
+function save() { if (!Vault.player) try { localStorage.setItem(store, JSON.stringify(progress)); } catch { /* Nothing to do. */ } Vault.save(); }
+// Another player's progress replaces everything, so nothing of the last player is left behind.
+function adopt(data) {
+  const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value), fresh = blank();
+  for (const key of Object.keys(progress)) delete progress[key];
+  Object.assign(progress, fresh, data, { settings: { ...fresh.settings, ...(isObject(data.settings) ? data.settings : {}) } });
+  progress.coins = Coins.clean(progress.coins); progress.shop = Shop.load(progress.shop);
+  for (const key of ['best', 'stars', 'prizes', 'brain']) if (!isObject(progress[key])) progress[key] = {};
+  progress.beaten = Number.isInteger(progress.beaten) ? Math.min(cast.length, Math.max(0, progress.beaten)) : 0;
+  if (!isObject(progress.match) || !Array.isArray(progress.match.moves)) progress.match = null;
+  if (!Object.hasOwn(skins, progress.skin)) progress.skin = 'classic';
+  if (!People.valid(progress.look)) progress.look = People.roll();
+  if (typeof progress.name !== 'string' || Names.clean(progress.name).length < 2) progress.name = Names.random();
+  nameKey = null; checkName();
+  wearSkin(progress.skin); applySettings(); Quest.reload(); paintTitle();
+}
 
 // --- Match state ---
 let arena = 'dojo';
@@ -335,7 +353,7 @@ async function afterMove(id, move, event, before, over, verdict) {
   if (match.chaos && event.taken && match.duel !== 'combo') {
     // Clocks and the computer wait for the duel.
     const pausedAt = performance.now();
-    await new Promise(done => startClash({ game: match.duel, attacker: event.mover, piece: before.board[move.from], taken: before.board[move.capture], level: match.mode === 'local' ? 0 : match.foe.level || Math.min(3, 1 + Math.floor(cast.indexOf(match.foe) / 3)),
+    await new Promise(done => (Brain.games[match.duel] ? Brain.duel : startClash)({ game: match.duel, attacker: event.mover, piece: before.board[move.from], taken: before.board[move.capture], level: match.mode === 'local' ? 0 : match.foe.level || Math.min(3, 1 + Math.floor(cast.indexOf(match.foe) / 3)),
       done: winner => { if (winner && match && winner === match.human) { const points = clashPoints[event.taken] * 100; match.score += points; match.hype = Math.min(100, match.hype + clashPoints[event.taken] * 5); floatText(move.to, '+' + points); } done(); } }));
     if (id !== matchId) return;
     match.busy = false;
@@ -574,7 +592,7 @@ async function attract() {
     for (let ply = 0; ply < 140; ply++) {
       await wait(900);
       if (id !== demoId) return;
-      if (document.hidden || !Scene.ready || progress.settings.flat) { ply--; continue; }
+      if (document.hidden || !Scene.ready || progress.settings.flat || Scene.covered()) { ply--; continue; }
       const options = Chess.legal(demo);
       if (Chess.outcome(demo, options, 0)) break;
       const reply = await Engine.ask('choose', demo, { depth: 3, time: 250, noise: ply < 8 ? 120 : 25, taste: { capture: 45, check: 25 } });
@@ -588,22 +606,40 @@ async function attract() {
   }
 }
 
+// The words on the title buttons. Painted again whenever the progress may have changed.
+function paintTitle() {
+  const saved = progress.match, stars = Object.values(progress.stars).reduce((sum, count) => sum + count, 0);
+  $('go-continue').hidden = !saved; $('player-coins').textContent = Coins.have().toLocaleString('en-US') + ' coins';
+  if (saved) $('continue-note').textContent = (saved.mode === 'local' ? 'Two players' : 'vs ' + findFoe(saved).name) + ', move ' + (Math.floor(saved.moves.length / 2) + 1);
+  $('run-note').textContent = progress.beaten >= cast.length ? 'Complete. The crown is yours' : 'Next: ' + cast[progress.beaten].name;
+  $('story-note').textContent = progress.world?.hero?.level ? 'Hero level ' + progress.world.hero.level : 'Beat the star signs';
+  $('go-save').textContent = Vault.player ? 'My save' : 'Save my game';
+  $('keep-note').textContent = Vault.player ? 'Signed in as ' + Vault.player + '. Everything saves by itself on this device.' : 'You are a guest. Make a username and password to keep your name, coins and progress.'; $('player-save').firstChild.textContent = Vault.player ? 'Save file, password, sign out' : 'Save my game';
+  $('trials-note').textContent = stars + ' of ' + trials.length * 3 + ' stars';
+}
 function title() {
   leaveOnline();
   clearTimeout(bubbleTimer); $('bubble').classList.remove('open');
   $('stop-replay').hidden = true;
-  const saved = progress.match, stars = Object.values(progress.stars).reduce((sum, count) => sum + count, 0);
-  $('go-continue').hidden = !saved;
-  showPlayer();
-  if (saved) $('continue-note').textContent = (saved.mode === 'local' ? 'Two players' : 'vs ' + findFoe(saved).name) + ', move ' + (Math.floor(saved.moves.length / 2) + 1);
-  $('run-note').textContent = progress.beaten >= cast.length ? 'Complete. The crown is yours' : 'Next: ' + cast[progress.beaten].name;
-  $('trials-note').textContent = stars + ' of ' + trials.length * 3 + ' stars';
+  paintTitle(); showPlayer();
   setArena(cast[Math.min(progress.beaten, cast.length - 1)].arena);
   show('title');
-  attract();
+  attract(); if (typeof Backup !== 'undefined') Backup.soon();
 }
 function findFoe(saved) { return cast.find(foe => foe.id === saved.foe) || sparring.find(foe => foe.id === saved.foe) || cast[0]; }
 
+const prizes = { pip: 'bean', granny: 'sandals', kuro: 'fork', dj: 'forkcard', vexa: 'charge', exe: 'plate', tick: 'ember', brass: 'cloak', father: 'gallop', house: 'crown' };
+function winPrize(foe) {
+  const id = prizes[foe.id]; if (!id || progress.prizes[foe.id]) return null;
+  progress.prizes[foe.id] = 1; const got = Loot.take(Quest.hero, id), spare = got.spare ? Shop.spare(id) : 0; Quest.keep();
+  const world = progress.world ||= {}; world.hero ||= { level: 1, xp: 0, own: {} }; world.hero.own ||= {}; world.hero.own[id] = Math.min(Loot.top(id), (world.hero.own[id] || 0) + 1);
+  if (spare) Coins.pay(spare); else save(); return { id, spare };
+}
+function showPrize(coins, prize) {
+  const box = $('result-prize'), item = prize && Loot.items[prize.id]; box.hidden = !coins && !prize; if (box.hidden) return;
+  const add = (tag, textContent) => box.append(Object.assign(document.createElement(tag), { textContent })); box.replaceChildren(); box.style.setProperty('--tier', item ? Loot.tiers[item.tier].color : '#ffd34d');
+  if (item) box.append(Quest.art(item.art)); add('b', item ? 'You won: ' + item.name : 'You won'); add('em', '+' + coins + ' coins'); add('small', item ? prize.spare ? 'You had the best one, so it was sold for ' + prize.spare + ' coins.' : 'Gear for Crown Quest and the 3D story. Chess stays fair.' : 'Spend them in the Pawn Shop or the 3D story.');
+}
 function openRun() {
   $('tower').replaceChildren(...cast.map((foe, i) => {
     const row = document.createElement('li'), button = document.createElement('button'), face = document.createElement('canvas'), text = document.createElement('span'), grade = document.createElement('em');
@@ -614,6 +650,7 @@ function openRun() {
     text.append(Object.assign(document.createElement('b'), { textContent: locked ? '???' : foe.name }), Object.assign(document.createElement('small'), { textContent: locked ? foe.boss ? 'Boss. Locked' : 'Locked' : foe.title }));
     grade.textContent = best ? best.grade : locked ? '' : 'FIGHT'; grade.className = best ? 'grade ' + best.grade : '';
     if (best) text.lastChild.textContent += ' · Best ' + best.score.toLocaleString('en-US');
+    if (!locked && prizes[foe.id] && !progress.prizes[foe.id]) text.lastChild.textContent += '. First win: ' + Loot.items[prizes[foe.id]].name;
     button.append(face, text, grade);
     button.addEventListener('click', () => begin({ mode: 'run', foe, arena: foe.arena }));
     row.append(button);
@@ -641,7 +678,7 @@ function openTraining() {
   }));
   const bests = Object.entries(progress.quickest || (progress.fastest ? { 5: progress.fastest } : {})).map(([size, time]) => size + ' keys in ' + (time / 1000).toFixed(2) + ' s');
   $('training-note').textContent = bests.length ? 'Your best: ' + bests.join(', ') + '.' : '';
-  show('training'); $('training').scrollTop = 0;
+  nameSpecials(); show('training'); $('training').scrollTop = 0;
 }
 async function practice() {
   Fighters.setNames(null); Fighters.setVisit(true);
@@ -652,6 +689,10 @@ async function practice() {
   if (best) { progress.quickest[size] = time; save(); }
   $('training-note').textContent = winner === 'w' ? 'You won in ' + (time / 1000).toFixed(2) + ' seconds.' + (best ? ' New best!' : '') : winner ? 'Your rival got there first. Try again!' : '';
 }
+const specials = [...document.querySelectorAll('[data-special]')], chosen = () => (new FormData($('training-form')).get('fighter') || 'N').toLowerCase();
+function nameSpecials() { specials[0].textContent = 'Watch: ' + Combos.pieces[chosen()].final; specials[1].textContent = 'Watch: ' + Finishers.list[chosen()].name; }
+specials.forEach((button, i) => button.addEventListener('click', () => { Fighters.setNames(null); Fight.special(chosen(), i === 1); }));
+$('training-form').addEventListener('change', nameSpecials);
 $('training-form').addEventListener('submit', event => { event.preventDefault(); practice(); });
 
 // --- Playing a friend online ---
@@ -942,6 +983,10 @@ function showResult(winner, won, local) {
     if (match.wins) rows.push(['Fights won', match.wins[side] + ' of ' + (match.wins.w + match.wins.b)]);
     rows.push(['Total', match.score]);
   } else if (match.wins) rows.push(['White fights won', match.wins.w], ['Black fights won', match.wins.b]);
+  // Paid once for each match, however often the result is shown.
+  if (match.coins === undefined) { match.coins = Coins.chess({ mode: match.mode, index, won, drawn: !winner, turns }); if (match.coins) Coins.pay(match.coins); if (won && match.coins) for (const { text, coins } of Shop.count(Shop.refresh(progress.shop, Quest.hero), 'chess')) { Coins.pay(coins); rows.push(['Bounty: ' + text, coins]); } }
+  if (match.prize === undefined) match.prize = won && match.mode === 'run' ? winPrize(match.foe) : null;
+  if (match.coins) rows.push(['Coins earned', match.coins]); showPrize(won ? match.coins || 0 : 0, match.prize);
   $('result-score').replaceChildren(...rows.flatMap(([label, value]) => [Object.assign(document.createElement('dt'), { textContent: label }), Object.assign(document.createElement('dd'), { textContent: value.toLocaleString('en-US') })]));
   if (grade) { const mark = Object.assign(document.createElement('div'), { className: 'grade stamp ' + grade, textContent: grade }); mark.setAttribute('aria-label', 'Grade ' + grade); $('result-score').append(mark); }
   const next = match.mode === 'run' && won ? cast[index + 1] : null;
@@ -1050,7 +1095,7 @@ async function finishTrial(verdict) {
   const { index, falls, hints } = match, id = matchId;
   if (verdict.solved) {
     const stars = Math.max(1, 3 - falls - hints);
-    if (index !== 'chest') { progress.stars[index] = Math.max(stars, progress.stars[index] || 0); save(); }
+    if (index !== 'chest') { const more = Math.max(0, stars - (progress.stars[index] || 0)); progress.stars[index] = Math.max(stars, progress.stars[index] || 0); if (more) Coins.pay(more * Coins.prices.star); else save(); }
     if (match.trial.belt !== 'green' && !progress.settings.flat) await Scene.finisher(state.board.indexOf('k'), 'w');
     if (id !== matchId) return;
     look('w');
@@ -1106,6 +1151,13 @@ function listPortraits() {
   $('family-only').hidden = !nameKey; if (!nameKey) return;
   $('pick-me').replaceChildren(radio('me', '', 'My character', !family[progress.me], '', progress.look), ...family.map((one, i) => radio('me', String(i), one.look, progress.me === i, '', 'f' + i)));
 }
+// Checks a nickname for the save window. Gives the words for what is wrong, or a function that puts the name on.
+const portraitOf = { 'YOGI BEAR': 0, 'MOCHI MOM': 1, 'CRI BO': 2, 'BEAR HUNTER': 3 };
+async function tryNickname(text, code) {
+  const name = Names.clean(text), entry = Names.owner(name); if (name.length < 2) return 'Use 2 to 14 letters or numbers.';
+  let key = null; if (entry) { if (!Names.exact(entry, name)) return 'That is too close to a family nickname. Try another.'; code = code || (progress.name === name ? progress.code : ''); if (!code) return 'That is a family nickname. Type its family code too. You need it only this once.'; key = await Names.open(entry, code); if (!key) return 'That family code does not fit this nickname.'; }
+  return () => { nameKey = key; progress.name = name; if (key) { progress.code = code; if (!family[progress.me]) progress.me = portraitOf[name] ?? null; } else { delete progress.code; progress.me = null; } save(); showPlayer(); listPortraits(); };
+}
 function openPlayer() {
   $('player-name').value = progress.name; $('player-code').value = ''; $('player-lock').hidden = true; $('player-note').textContent = '';
   listPortraits(); show('player'); $('player').scrollTop = 0; drawBody();
@@ -1135,7 +1187,7 @@ $('player-form').addEventListener('submit', async event => {
     if (!code.trim()) { note('That name is taken. Only its owner can use it.'); $('player-code').focus(); return; }
     note('Checking…'); key = await Names.open(entry, code);
     if (!key) { note('That code does not fit this name.'); return; }
-    progress.code = code;
+    progress.code = code; if (!family[progress.me]) progress.me = portraitOf[name] ?? null;
   }
   if (!entry) { delete progress.code; progress.me = null; }
   nameKey = key; progress.name = name; $('player-name').value = name; $('player-code').value = ''; $('player-lock').hidden = true;
@@ -1143,20 +1195,24 @@ $('player-form').addEventListener('submit', async event => {
 });
 $('pick-me').addEventListener('change', event => { progress.me = event.target.value === '' ? null : Number(event.target.value); save(); showPlayer(); });
 // A reserved name is unlocked again each time the game opens, with the code kept on this device.
-const nameReady = (async () => {
-  const entry = Names.owner(progress.name);
+// It runs again when another player signs in, and an answer that comes too late is dropped.
+let nameTurn = 0;
+async function checkName() {
+  const turn = ++nameTurn, entry = Names.owner(progress.name);
   if (entry) {
-    if (Names.exact(entry, progress.name) && progress.code && Names.safe) nameKey = await Names.open(entry, progress.code);
+    if (Names.exact(entry, progress.name) && progress.code && Names.safe) { const key = await Names.open(entry, progress.code); if (turn !== nameTurn) return; nameKey = key; }
     if (!nameKey) { progress.name = Names.random(); if (Names.safe) { delete progress.code; progress.me = null; save(); } }
   }
   showPlayer(); if (match && match.mode !== 'local') { $('my-name').textContent = progress.name; drawFace($('my-face'), 'you', '#3b2350'); nameSides(); }
-})();
+}
+const nameReady = checkName();
 $('pick-skin').addEventListener('change', event => { wearSkin(event.target.value); save(); paint(); });
 $('paused').addEventListener('close', async () => {
   const choice = $('paused').returnValue;
   if (match?.clock && match.pausedAt && anchor !== null) anchor += performance.now() - match.pausedAt;
   if (match) match.pausedAt = 0;
-  if (choice === 'settings') openSettings();
+  if (choice === 'settings') { fromPause = true; openSettings(); }
+  else if (choice === 'help') openHelp();
   else if (choice === 'restart' && match) { if (match.mode === 'trial') startTrial(match.index, match.falls, match.hints); else { const { mode, foe, human: who, arena: place, clock, chaos, spin } = match; if (await ask('Restart this match from the first move?')) begin({ mode, foe, human: who, arena: place, clock, chaos, spin, again: true }); } }
   else if (choice === 'resign' && match && !result) { if (await ask('Resign this match?') && match && !result) { if (match.mode === 'online') Online.send({ t: 'resign' }); endMatch(sideName(match.human === 'both' ? state.side : match.human) + ' resigns', Chess.other(match.human === 'both' ? state.side : match.human)); } }
   else if (choice === 'quit') { if (match?.mode === 'trial') openTrialsFromGame(); else { saveMatch(); title(); } }
@@ -1164,20 +1220,44 @@ $('paused').addEventListener('close', async () => {
 function pause() { if (!inMatch() || match.replaying || $('result').open) return; match.pausedAt = performance.now(); $('paused').returnValue = 'resume'; $('paused').showModal(); }
 function openTrialsFromGame(solved) { const chest = match?.index === 'chest'; matchId++; match = null; if (!chest) openTrials(); else if (solved === true) Quest.chestOpened(); else Quest.open(); attract(); }
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && inMatch() && !document.querySelector('dialog[open]')) { event.preventDefault(); if (selected >= 0) { selected = -1; paint(); } else pause(); } });
+// Escape on a menu page does what its back arrow does. Open windows close by themselves, and a match opens the pause menu.
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || event.defaultPrevented || inMatch() || document.querySelector('dialog[open]')) return;
+  const back = document.querySelector('#' + document.body.dataset.screen + ' .back'); if (back) { event.preventDefault(); back.click(); }
+});
+// Settings that were opened from the pause menu lead back to it.
+let fromPause = false;
+$('settings').addEventListener('close', () => { if (!fromPause) return; fromPause = false; if (match && !result) pause(); });
+// --- Help: what each piece does and what everything on the screen is for ---
+function moveMap(kind) {
+  const box = document.createElement('span'); box.className = 'move-map'; box.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 49; i++) { const x = i % 7 - 3, y = Math.floor(i / 7) - 3, ax = Math.abs(x), ay = Math.abs(y), line = !x || !y, slant = ax === ay, cell = document.createElement('i');
+    const on = { p: !x && y === -1, n: ax * ay === 2, b: slant, r: line, q: line || slant, k: ax < 2 && ay < 2 }[kind], hit = kind === 'p' && ax === 1 && y === -1;
+    if (!x && !y) cell.className = 'me'; else if (hit) cell.className = 'hit'; else if (on) cell.className = 'on'; box.append(cell); }
+  return box;
+}
+function openHelp() {
+  const extra = { p: 'First move may be two. Captures only on the red squares.', n: 'The only piece that jumps over others.', b: 'Stays on its color.', r: 'Also used for castling.', q: 'The strongest piece. Look for the crown with points.', k: 'Look for the cross on top. Lose it and you lose.' };
+  $('help-pieces').replaceChildren(...[...'qkrbnp'].map(kind => { const row = document.createElement('li'), icon = document.createElement('canvas'), text = document.createElement('div'); paintIcon(icon, kind.toUpperCase()); text.append(Object.assign(document.createElement('b'), { textContent: capital(pieceNames[kind]) }), Object.assign(document.createElement('span'), { textContent: capital(pieceMoves[kind]) + '. ' + extra[kind] })); row.append(icon, text, moveMap(kind)); return row; }));
+  if (match && inMatch() && match.clock) match.pausedAt ||= performance.now();
+  $('help').showModal(); $('help').scrollTop = 0;
+}
+$('help').addEventListener('close', () => { if (match?.clock && match.pausedAt && anchor !== null) anchor += performance.now() - match.pausedAt; if (match) match.pausedAt = 0; });
+document.addEventListener('keydown', event => { if ((event.key === '?' || event.key === 'F1') && !/^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !document.querySelector('dialog[open]')) { event.preventDefault(); openHelp(); } });
 for (const [id, run] of Object.entries({
-  'go-run': openRun, 'go-quest': () => Quest.open(), 'guide-quest': () => Quest.open(), 'go-trials': openTrials, 'go-quick': () => openSetup('quick'), 'go-friend': () => openFriend(), 'go-local': () => openSetup('local'), 'join-invite': () => joinOnline($('join-code').value),
+  'help-open': openHelp, 'go-help': openHelp, 'go-run': openRun, 'go-quest': () => Quest.open(), 'guide-quest': () => Quest.open(), 'go-trials': openTrials, 'go-quick': () => openSetup('quick'), 'go-friend': () => openFriend(), 'go-local': () => openSetup('local'), 'join-invite': () => joinOnline($('join-code').value),
   'copy-link': async () => { const box = $('invite-link'); try { await navigator.clipboard.writeText(box.value); } catch { box.select(); document.execCommand('copy'); } $('copy-link').textContent = 'Copied'; setTimeout(() => { $('copy-link').textContent = 'Copy link'; }, 1600); },
   'share-link': () => navigator.share({ title: 'YAB Chess', text: 'Play me at chess!', url: $('invite-link').value }).catch(() => {}), 'go-settings': openSettings, 'go-guide': openGuide, 'go-training': openTraining, 'guide-training': openTraining, 'see-storm': () => Fight.watch('storm', 'w', 'q'), 'see-finish': () => Fight.watch('finish', 'w', 'q'), 'guide-run': openRun, 'guide-trials': openTrials, 'guide-quick': () => openSetup('quick'), 'guide-friend': () => openFriend(), 'go-continue': resumeMatch,
   pause, insight, rewind, claim: claimDraw, retry: () => startTrial(match.index, match.falls, match.hints), next: () => startTrial(match.index + 1), leave: openTrialsFromGame,
   'result-replay': replay, 'result-menu': () => { $('result').close(); title(); }, 'stop-replay': stopReplay
 })) $(id).addEventListener('click', run);
-document.querySelectorAll('[data-back]').forEach(button => button.addEventListener('click', () => { leaveOnline(); show('title'); }));
+document.querySelectorAll('[data-back]').forEach(button => button.addEventListener('click', () => { leaveOnline(); paintTitle(); show('title'); }));
 $('result').addEventListener('cancel', event => { event.preventDefault(); $('result').close(); title(); });
 addEventListener('pointerdown', () => Sound.unlock(), { capture: true });
 addEventListener('keydown', () => Sound.unlock(), { capture: true });
 document.addEventListener('click', event => { if (event.target.closest('button') && !event.target.closest('#board')) Sound.play('click'); });
 addEventListener('pagehide', saveMatch);
-$('go-player').addEventListener('click', openPlayer); $('guide-player').addEventListener('click', openPlayer);
+$('go-player').addEventListener('click', openPlayer); for (const id of ['go-save', 'player-save']) $(id).addEventListener('click', () => Vault.open()); $('guide-player').addEventListener('click', openPlayer);
 setInterval(() => { if (match && anchor !== null && !match.pausedAt && !expired()) paintClocks(); }, 200);
 
 drawWords($('logo-top'), 'YAB CHESS', { size: 10 });

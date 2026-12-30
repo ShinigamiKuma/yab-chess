@@ -1,0 +1,31 @@
+/* The players dialog. Colors and big buttons come from style.css. */
+.vault-dialog { width: min(460px, calc(100% - 24px)); }
+.vault-dialog h2:focus { outline: none; }
+.vault-dialog p { font-size: 15px; }
+.vault-dialog input:not([type="checkbox"]) { width: 100%; min-height: 44px; padding: 8px 10px; font-size: 16px; background: #0d0813; border: 2px solid var(--line); user-select: text; -webkit-user-select: text; }
+.vault-dialog input[readonly] { color: var(--soft); border-style: dashed; }
+.vault-dialog[aria-busy="true"] button { opacity: .6; cursor: progress; }
+#vault-body { display: grid; gap: 10px; }
+.vault-list { display: grid; gap: 9px; }
+.vault-grid { gap: 9px 12px; }
+.vault-field { display: grid; gap: 3px; align-content: end; font-size: 14px; color: var(--soft); }
+.vault-field input { color: var(--ink); }
+.vault-peek { align-self: end; font-size: 14px; }
+.vault-link { justify-self: start; align-self: end; padding: 0 2px; background: none; border: 0; color: var(--accent); text-decoration: underline; font-size: 14px; }
+.vault-warn { padding: 8px 10px; border-left: 4px solid var(--accent); background: #231830; }
+.vault-names { display: flex; flex-wrap: wrap; gap: 8px; max-height: 104px; overflow: auto; } .vault-names:empty { display: none; }
+.vault-ends { display: grid; gap: 9px; }
+.vault-note { scroll-margin-bottom: 14px; margin-top: 10px; min-height: 1.35em; color: #b9f2c0; overflow-wrap: anywhere; } .vault-note.vault-bad { color: #ff9aa4; }
+.vault-dialog h2, #vault-text { overflow-wrap: anywhere; }
+@media (min-width: 640px) {
+  .vault-dialog { width: min(640px, calc(100% - 24px)); }
+  .vault-grid, .vault-list, .vault-ends { grid-template-columns: 1fr 1fr; }
+  .vault-wide { grid-column: 1 / -1; }
+}
+/* A phone on its side is about 390 pixels tall. */
+@media (max-height: 560px) {
+  .vault-dialog { padding: 12px 16px; width: min(760px, calc(100% - 24px)); }
+  .vault-dialog h2 { font-size: 18px; } .vault-dialog p { font-size: 14px; }
+  .vault-dialog .big { padding-block: 7px; min-height: 44px; } .vault-dialog .big b { font-size: 16px; }
+  .vault-note { margin-top: 6px; }
+}

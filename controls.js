@@ -7,14 +7,15 @@ const Controls = (() => {
     wasd: { U: 'w', D: 's', L: 'a', R: 'd', T: 'arrowup', X: 'arrowdown', S: 'arrowleft', O: 'arrowright' },
     arrows: { U: 'arrowup', D: 'arrowdown', L: 'arrowleft', R: 'arrowright', T: 'i', X: 'k', S: 'j', O: 'l' }
   };
-  const jobs = { U: 'Jump', D: 'Down', L: 'Left', R: 'Right', T: 'Skill 1', X: 'Skill 3', S: 'Hit', O: 'Skill 2' };
+  const jobs = { U: 'Jump', D: 'Down', L: 'Left', R: 'Right', T: 'Hard punch', X: 'Low kick', S: 'Punch', O: 'Kick' };
   const arrows = { arrowup: 'M12 3 21 13H15.5V21H8.5V13H3z', arrowdown: 'M12 21 21 11H15.5V3H8.5V11H3z', arrowleft: 'M3 12 13 3V8.5H21V15.5H13V21z', arrowright: 'M21 12 11 3V8.5H3V15.5H11V21z' };
   const names = { arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→', ' ': 'Space', control: 'Ctrl', shift: 'Shift', alt: 'Alt', backspace: 'Back' };
-  const taken = ['escape', 'tab', 'enter', 'p', 'meta', 'dead', 'process', 'unidentified', 'f5', 'f11', 'f12'];
+  // Shift, 1 and 2 always stay free for Roll, Quick and Finish.
+  const taken = ['shift', '1', '2', 'escape', 'tab', 'enter', 'p', 'meta', 'dead', 'process', 'unidentified', 'f5', 'f11', 'f12'];
   const signs = Object.keys(sets.wasd);
 
   // Saved keys are only used when all eight are there and all different.
-  function keys() { const saved = progress.keys; return saved && signs.every(sign => typeof saved[sign] === 'string' && saved[sign]) && new Set(signs.map(sign => saved[sign])).size === 8 ? saved : sets.wasd; }
+  function keys() { const saved = progress.keys; return saved && signs.every(sign => typeof saved[sign] === 'string' && saved[sign] && !taken.includes(saved[sign])) && new Set(signs.map(sign => saved[sign])).size === 8 ? saved : sets.wasd; }
   const sign = key => signs.find(one => keys()[one] === key.toLowerCase());
   const name = key => names[key] || (key.length === 1 ? key.toUpperCase() : key[0].toUpperCase() + key.slice(1));
   // What a key looks like in a combo. Arrow keys keep the color of the button they stand for.

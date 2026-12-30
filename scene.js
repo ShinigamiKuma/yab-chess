@@ -137,16 +137,20 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
   vec2 q=u-.5; c*=1.-dot(q,q)*.62; if(scan>.5) c*=.9+.1*sin(gl_FragCoord.y*2.1); c+=(fract(sin(dot(u+time,vec2(12.9,78.2)))*43758.5)-.5)*.014; o=vec4(c,1.); }`;
   const depthFragment = head + 'out vec4 o; void main(){ o=vec4(1.); }';
 
+  // Every shader is started first and checked later. Asking about one too early makes the driver build them one by one.
+  const building = [];
   function program(name, vertex, fragment) {
     const handle = gl.createProgram();
-    for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const shaders = [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].map(([type, text]) => {
       const shader = gl.createShader(type);
-      gl.shaderSource(shader, text); gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(name + ': ' + gl.getShaderInfoLog(shader));
-      gl.attachShader(handle, shader);
-    }
-    gl.linkProgram(handle);
-    if (!gl.getProgramParameter(handle, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(name + ': ' + gl.getProgramInfoLog(handle));
+      gl.shaderSource(shader, text); gl.compileShader(shader); gl.attachShader(handle, shader);
+      return shader;
+    });
+    gl.linkProgram(handle); building.push([name, handle, shaders]);
+  }
+  function programsReady() { for (const one of building.splice(0)) check(...one); }
+  function check(name, handle, shaders) {
+    if (!gl.getProgramParameter(handle, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(name + ': ' + (shaders.map(shader => gl.getShaderInfoLog(shader)).filter(Boolean).join(' ') || gl.getProgramInfoLog(handle)));
     const uniforms = {};
     for (let i = gl.getProgramParameter(handle, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) { const label = gl.getActiveUniform(handle, i).name; uniforms[label.replace('[0]', '')] = gl.getUniformLocation(handle, label); }
     programs[name] = { handle, u: uniforms };
@@ -171,7 +175,9 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
   let cubeBuffer, cubeCount = 0;
   function cube(x, y, z, sx, sy, sz, yaw, pitch, color, glow) {
     if (cubeCount >= maxCubes) return;
-    cubeData.set([x, y, z, sx, sy, sz, yaw, pitch, color[0], color[1], color[2], glow], cubeCount++ * 12);
+    // Written straight into the buffer: this runs over a thousand times a frame.
+    const d = cubeData; let k = cubeCount++ * 12;
+    d[k++] = x; d[k++] = y; d[k++] = z; d[k++] = sx; d[k++] = sy; d[k++] = sz; d[k++] = yaw; d[k++] = pitch; d[k++] = color[0]; d[k++] = color[1]; d[k++] = color[2]; d[k] = glow;
   }
 
   function texture(width, height, internal, format, type, filter) {
@@ -268,6 +274,7 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
     targets.shadow = { fbo, tex: depth };
     marksDirty = true;
     if (fine) makeFine();
+    programsReady();
     ready = true;
     return true;
   }
@@ -336,6 +343,13 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
     });
   }
 
+  // The lit runs of a word on a sign: letter number, row, first and last dot. Worked out once for each word.
+  const signs = new Map();
+  function signRuns(word) {
+    let runs = signs.get(word); if (runs) return runs;
+    runs = []; [...word].forEach((letter, i) => { const bits = glyphs[letter] || ''; for (let row = 0; row < 7; row++) for (let from = 0; from < 5; from++) { if (bits[row * 5 + from] !== '1') continue; let to = from; while (to < 4 && bits[row * 5 + to + 1] === '1') to++; runs.push(i, row, from, to); from = to; } });
+    if (signs.size > 40) signs.clear(); signs.set(word, runs); return runs;
+  }
   function drawCrowd() {
     const dark = [.01, .008, .02], cream = [1, .93, .8];
     // Now and then a wave runs around the stands.
@@ -369,7 +383,7 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
         const lean = Math.min(1, camera.pitch * .8), cy = Math.cos(camera.yaw), sy = Math.sin(camera.yaw), ca = Math.cos(lean), sa = Math.sin(lean);
         const board = (dx, dy, dz, w, h, d, color, glow) => { const back = dz * ca - dy * sa; cube(fan.x + dx * cy + back * sy, y + base * s + dy * ca + dz * sa, fan.z - dx * sy + back * cy, w, h, d, camera.yaw, -lean, color, glow); };
         board(sway, 0, 0, wide + .16, high + .14, .05, shirt, .1); board(sway, 0, .04, wide, high, .03, [.74, .68, .56], .06);
-        [...word].forEach((letter, i) => { const bits = glyphs[letter] || ''; for (let row = 0; row < 7; row++) for (let from = 0; from < 5; from++) { if (bits[row * 5 + from] !== '1') continue; let to = from; while (to < 4 && bits[row * 5 + to + 1] === '1') to++; board(sway - wide / 2 + (i * 6 + 1 + (from + to + 1) / 2) * cell, (3 - row) * cell, .07, (to - from + 1) * cell, cell, .02, dark, 0); from = to; } });
+        const runs = signRuns(word); for (let r = 0; r < runs.length; r += 4) { const i = runs[r], row = runs[r + 1], from = runs[r + 2], to = runs[r + 3]; board(sway - wide / 2 + (i * 6 + 1 + (from + to + 1) / 2) * cell, (3 - row) * cell, .07, (to - from + 1) * cell, cell, .02, dark, 0); }
         continue;
       }
       if (calmly && fan.habit && fan.habit !== 'nap' && fan.habit !== 'chat' && fan.habit !== 'dance' && !fan.ghost) {
@@ -676,12 +690,17 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
     marksDirty = true; cursor = keyboard;
     for (const piece of pieces) piece.lifted = piece.square === selected;
   }
+  // A color as three numbers. The list is kept and shared, so it must only be read.
+  const kept = new Map();
+  function paintOf(hex) { let color = kept.get(hex); if (!color) kept.set(hex, color = hexColor(hex)); return color; }
+  const palettes = new Map();
+  function paletteOf(set) { let list = palettes.get(set); if (!list) palettes.set(set, list = set.flatMap(hexColor)); return list; }
   function common(p, V, L, flip = 1) {
     gl.useProgram(p.handle);
     gl.uniformMatrix4fv(p.u.V, false, V); gl.uniformMatrix4fv(p.u.L, false, L); gl.uniform1f(p.u.flip, flip);
     if (!p.u.eye) return;
     gl.uniform3fv(p.u.eye, eye); gl.uniform3fv(p.u.sunDir, sunDirection);
-    for (const [name, color] of [['sun', look.sun], ['ambient', look.ambient], ['ground', look.ground], ['rim', look.rim], ['fog', look.fog]]) gl.uniform3fv(p.u[name], hexColor(color));
+    for (const [name, color] of [['sun', look.sun], ['ambient', look.ambient], ['ground', look.ground], ['rim', look.rim], ['fog', look.fog]]) gl.uniform3fv(p.u[name], paintOf(color));
     gl.uniform4f(p.u.flash, ...flashAt, flash); gl.uniform3fv(p.u.flashC, flashColor); gl.uniform1f(p.u.fogFar, 46); gl.uniform1f(p.u.fogNear, Math.min(38, Math.max(17, camera.dist + 4)));
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, targets.shadow.tex); gl.uniform1i(p.u.shadow, 0);
     if (p.u.tint) gl.uniform4f(p.u.tint, 0, 0, 0, 0);
@@ -693,7 +712,7 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
     const upright = Math.min(1, tilt() / .45);
     if (p.u.gloss) gl.uniform1f(p.u.gloss, fine ? 1 : 0);
     for (const piece of pieces) {
-      if (p.u.pal && palette !== piece.side) { gl.uniform3fv(p.u.pal, skin[piece.side].flatMap(hexColor)); palette = piece.side; }
+      if (p.u.pal && palette !== piece.side) { gl.uniform3fv(p.u.pal, paletteOf(skin[piece.side])); palette = piece.side; }
       if (p.u.tint) gl.uniform4f(p.u.tint, 1, .93, .72, Math.min(.9, piece.glow + (piece.square === hover ? .07 : 0)));
       const s = piece.size, wide = s * (1 + piece.squash * .6);
       gl.uniformMatrix4fv(p.u.M, false, model(piece.x + Math.sin(camera.yaw) * stand * upright, piece.y + piece.lift, piece.z + Math.cos(camera.yaw) * stand * upright, facing(piece), piece.pitch - tilt(), piece.roll, wide, s * (1 - piece.squash), wide));
@@ -744,7 +763,7 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
     common(programs.depth, sunView, sunView); drawPieces(programs.depth);
     common(programs.depthCubes, sunView, sunView); drawCubes(active);
 
-    const mirrored = options.reflect && quality < 2, { width, height } = canvas, sky = hexColor(look.sky);
+    const mirrored = options.reflect && quality < 2, { width, height } = canvas, sky = paintOf(look.sky);
     if (mirrored) {
       const mirror = targets.mirror;
       gl.bindFramebuffer(gl.FRAMEBUFFER, mirror.fbo); gl.viewport(0, 0, mirror.width, mirror.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.frontFace(gl.CW);
@@ -758,7 +777,7 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
     gl.uniformMatrix4fv(board.u.M, false, identity);
     if (marksDirty) { gl.bindTexture(gl.TEXTURE_2D, targets.marks); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, marks); marksDirty = false; gl.bindTexture(gl.TEXTURE_2D, targets.shadow.tex); }
     [['marks', targets.marks], ['letters', targets.letters], ['mirror', targets.mirror.tex]].forEach(([name, tex], i) => { gl.activeTexture(gl.TEXTURE1 + i); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(board.u[name], i + 1); });
-    for (const name of ['light', 'dark', 'frame', 'glow']) gl.uniform3fv(board.u[name], hexColor(look[name]));
+    for (const name of ['light', 'dark', 'frame', 'glow']) gl.uniform3fv(board.u[name], paintOf(look[name]));
     gl.uniform2f(board.u.view, width, height); gl.uniform1f(board.u.time, clock); gl.uniform1f(board.u.reflect_, mirrored ? 1 : 0); gl.uniform1f(board.u.polish, fine ? 1 : 0);
     const pointed = cursor >= 0 ? cursor : hover;
     gl.uniform2f(board.u.point, pointed >= 0 ? pointed % 8 : -9, pointed >= 0 ? pointed >> 3 : -9);
@@ -788,9 +807,11 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
   }
 
   let frameTime = 0;
+  // True while something that fills the screen is open over the board.
+  const covered = () => Boolean(document.querySelector('.clash[open],.fight[open],#story[open],#brain[open]'));
   function frame(now) {
     requestAnimationFrame(frame);
-    if (!ready || lost || !targets.main || document.body.classList.contains('flat') || document.querySelector('.clash[open],.fight[open]')) { finish(); last = now; return; }
+    if (!ready || lost || !targets.main || document.body.classList.contains('flat') || covered()) { finish(); last = now; return; }
     idle += now - last;
     // Resting scenes run at half speed to save a phone's battery.
     const resting = !tweens.length && !bits.length && energy < .02 && kick < .002;
@@ -824,7 +845,7 @@ void main(){ vec2 s=(u-.5)*split; vec3 c=vec3(texture(a,u+s).r,texture(a,u).g,te
   }
 
   return {
-    init, sync, playMove, finisher, setArena, setCamera, setMarks, project, pick, resize, confetti,
+    init, covered, sync, playMove, finisher, setArena, setCamera, setMarks, project, pick, resize, confetti,
     get ready() { return ready && !lost; },
     setSkin(name) { skin = skins[name] || skins.classic; teamShirts = { w: hexColor(skin.w[1]), b: hexColor(skin.b[1]) }; },
     rally,

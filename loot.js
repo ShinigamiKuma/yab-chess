@@ -10,13 +10,16 @@ const Loot = (() => {
     checkblade: { name: 'Checkmate Blade', slot: 'weapon', tier: 'epic', stats: { attack: 20, crit: 12 }, blade: ['#3a2ba0', '#7de8ff', '#ffffff'], about: 'Ends arguments.', art: '..........oo|.........ocw|........ocwo|.......ocwo.|......ocwo..|.oo..ocwo...|.ogoocwo....|..ogcwo.....|..oggo......|.opogo......|opo.oo......|oo..........' },
     padding: { name: 'Pawn Padding', slot: 'armor', tier: 'common', stats: { defense: 14 }, about: 'Two pillows and a lot of hope.', art: '.oo......oo.|obbo....obbo|obkbooooobko|obkkbbbbkkbo|.obkkbbkkbo.|..obkkkkbo..|..obbkkbbo..|..obkkkkbo..|..obbkkbbo..|..obkkkkbo..|...oooooo...' },
     plate: { name: 'Rook Plate', slot: 'armor', tier: 'uncommon', stats: { defense: 30, health: 20 }, about: 'Built like a castle. Because it was one.', art: 'oo.oo..oo.oo|osoosoosooso|osssswwsssso|osuuswwsuuso|.osssswssso.|..osswwsso..|..osuuuuso..|..osswwsso..|..osssssso..|..osuuuuso..|...oooooo...' },
+    cloak: { name: 'Gale Cloak', slot: 'armor', tier: 'epic', stats: { defense: 24, speed: 6 }, element: 'wind', about: 'The wind pushes back whoever hits you.', art: '....oooo....|...ocwwco...|..occcccco..|..ocuccuco..|.occuccucco.|.ocucccccuo.|occuccccucco|ocucccccccuo|ocucccccccuo|ouooccccoouo|oo..oooo..oo' },
     sandals: { name: 'Dojo Sandals', slot: 'boots', tier: 'common', stats: { speed: 7, defense: 4 }, about: 'They squeak. Enemies hear you coming.', art: '............|............|............|.oooo..oooo.|okkrkookrkko|okrkroorkrko|okkrkookrkko|okkkkookkkko|obkkkookkkbo|.obbbo.obbbo|..ooo...ooo.' },
     gallop: { name: 'Gallop Boots', slot: 'boots', tier: 'epic', stats: { speed: 15 }, power: 'jump', about: 'Jump again in midair.', art: '............|..oooo......|.opppo..oo..|.opppo.owwo.|.opppoowwo..|.opppowwo...|.oppppoo....|.oppppppoo..|.opppppppgo.|.oggggggggo.|..ooooooooo.' },
     bean: { name: 'Lucky Bean', slot: 'amulet', tier: 'common', stats: { luck: 15 }, about: 'Nobody knows what it grows into.', art: '...oggo.....|..og..go....|..og...go...|...og..go...|....oggo....|....ovvoo...|...ovvvvo...|..ovwvvvvo..|..ovvvvvvo..|...ovvvvo...|....oooo....' },
     crown: { name: 'Comeback Crown', slot: 'amulet', tier: 'relic', stats: { health: 40, luck: 30 }, power: 'revive', about: 'Get back up once in every stage.', art: '.....oo.....|o...oggo...o|go..oggo..og|ggo.oggo.ogg|oggoggggoggo|oggggggggggo|ogrggccggrgo|oggggggggggo|.owggggggwo.|.oggggggggo.|..oooooooo..' },
-    forkcard: { name: 'Fork Strike', slot: 'card', tier: 'common', skill: 'fork', about: 'Hit both sides at once.', art: '.oooooooooo.|.owwwwwwwwo.|.owrwwwwrwo.|.owrrwwrrwo.|.owwrwwrwwo.|.owwrrrrwwo.|.owwwrrwwwo.|.owwwrrwwwo.|.owwwrrwwwo.|.owwwwwwwwo.|.oooooooooo.' },
-    charge: { name: 'Cavalry Charge', slot: 'card', tier: 'uncommon', skill: 'charge', about: 'Gallop straight through everyone.', art: '.oooooooooo.|.owwwwwwwwo.|.owwwuwwwwo.|.ouwwuuwwwo.|.owwwuuuwwo.|.ouuuuuuuwo.|.owwwuuuwwo.|.ouwwuuwwwo.|.owwwuwwwwo.|.owwwwwwwwo.|.oooooooooo.' },
-    wall: { name: 'Castle Wall', slot: 'card', tier: 'epic', skill: 'wall', about: 'Block everything for three seconds, then burst.', art: '.oooooooooo.|.owwwwwwwwo.|.owpwppwpwo.|.owppppppwo.|.owwppppwwo.|.owwppppwwo.|.owwpoopwwo.|.owwpoopwwo.|.owppppppwo.|.owwwwwwwwo.|.oooooooooo.' }
+    archer: { name: "Archer's Star", slot: 'amulet', tier: 'epic', from: 'archer', stats: { attack: 8, crit: 8 }, power: 'star', about: 'Every combo also shoots a star. Only Sagittarius has it.', art: '.....oo.....|....oggo....|....oggo....|ooooogwooooo|oggggwwggggo|.oggwwwwggo.|..oggwwggo..|..ogggggpo..|.ogggooggpo.|.oggo..oggo.|.ooo....ooo.' },
+    forkcard: { name: 'Thunder Fork', slot: 'card', tier: 'common', skill: 'fork', element: 'thunder', about: 'Every third hit jumps to someone else.', art: '.oooooooooo.|.owwwwwwwwo.|.owrwwwwrwo.|.owrrwwrrwo.|.owwrwwrwwo.|.owwrrrrwwo.|.owwwrrwwwo.|.owwwrrwwwo.|.owwwrrwwwo.|.owwwwwwwwo.|.oooooooooo.' },
+    charge: { name: 'Gale Charge', slot: 'card', tier: 'uncommon', skill: 'charge', element: 'wind', about: 'You run faster, and every third hit blows them away.', art: '.oooooooooo.|.owwwwwwwwo.|.owwwuwwwwo.|.ouwwuuwwwo.|.owwwuuuwwo.|.ouuuuuuuwo.|.owwwuuuwwo.|.ouwwuuwwwo.|.owwwuwwwwo.|.owwwwwwwwo.|.oooooooooo.' },
+    ember: { name: 'Ember Heart', slot: 'card', tier: 'uncommon', element: 'fire', about: 'Every third hit sets them on fire.', art: '.oooooooooo.|.owwwwwwwwo.|.owwwwrwwwo.|.owwwrrwwwo.|.owwrrrrwwo.|.owrrggrrwo.|.owrggggrwo.|.owrrggrrwo.|.owwrrrrwwo.|.owwwwwwwwo.|.oooooooooo.' },
+    wall: { name: 'Frost Wall', slot: 'card', tier: 'epic', skill: 'wall', element: 'ice', about: 'Every third hit chills. Chill them twice and they freeze.', art: '.oooooooooo.|.owwwwwwwwo.|.owpwppwpwo.|.owppppppwo.|.owwppppwwo.|.owwppppwwo.|.owwpoopwwo.|.owwpoopwwo.|.owppppppwo.|.owwwwwwwwo.|.oooooooooo.' }
   };
   const skills = {
     leap: { name: 'L-Leap', wait: 5 }, fork: { name: 'Fork Strike', wait: 4 }, charge: { name: 'Cavalry Charge', wait: 6 }, wall: { name: 'Castle Wall', wait: 13 }
@@ -40,20 +43,27 @@ const Loot = (() => {
   }
 
   // --- Growing ---
+  // The top level for now. A hero that was already higher keeps its level.
+  const cap = 25;
   const need = level => Math.round(50 * level ** 1.5);
   function learn(hero, xp) {
     let ups = 0;
     hero.xp += xp;
-    while (hero.xp >= need(hero.level) && hero.level < 50) { hero.xp -= need(hero.level); hero.level++; ups++; }
+    while (hero.xp >= need(hero.level) && hero.level < cap) { hero.xp -= need(hero.level); hero.level++; ups++; }
+    if (hero.level >= cap) hero.xp = Math.min(hero.xp, need(hero.level) - 1);
     return ups;
   }
-  // Every extra copy of an item makes it 10% stronger.
+  // Every extra copy of an item makes it 10% stronger. One without numbers has nothing to improve.
+  const top = id => items[id].stats ? best : 1;
   const boosted = (id, level) => Object.fromEntries(Object.entries(items[id].stats || {}).map(([stat, value]) => [stat, Math.round(value * (1 + (level - 1) * .1))]));
   function stats(hero) {
     const total = { health: 100 + 12 * (hero.level - 1), attack: 10 + 2 * (hero.level - 1), defense: 5 + 2 * (hero.level - 1), speed: 100, crit: 5, luck: 0 };
     for (const id of Object.values(hero.worn)) if (id) for (const [stat, value] of Object.entries(boosted(id, hero.own[id]))) total[stat] += value;
     return total;
   }
+  // The elements that the worn gear adds, and the one the armor answers with.
+  const elements = hero => ['card1', 'card2', 'armor'].map(place => items[hero.worn[place]]?.element).filter(Boolean);
+  const armor = hero => items[hero.worn.armor]?.element || '';
   const powers = hero => Object.values(hero.worn).map(id => items[id]?.power).filter(Boolean);
   const hit = (attack, defense, power = 1) => Math.max(1, attack * power * 100 / (100 + defense));
 
@@ -69,13 +79,17 @@ const Loot = (() => {
     let tier = boss && hero.dry >= promise - 1 ? 'relic' : pick(boss ? odds(stats(hero).luck) : easy, random);
     if (boss && !hero.bosses && tier === 'common') tier = 'uncommon';
     if (boss) { hero.bosses++; hero.dry = tier === 'relic' ? 0 : hero.dry + 1; }
-    const pool = Object.keys(items).filter(id => items[id].tier === tier);
+    const pool = common(tier);
     return pool[Math.floor(random() * pool.length)];
   }
+  // What anyone can drop or sell. A star sign's own prize comes only from that boss.
+  function common(tier) { return Object.keys(items).filter(id => items[id].tier === tier && !items[id].from); }
+  // Gear that lies in a stage. Never a Crown Relic.
+  function find(random = Math.random) { const tier = pick(easy, random), pool = common(tier); return pool[Math.floor(random() * pool.length)]; }
   // Adds an item. A new one goes straight into an empty slot.
   function take(hero, id) {
     const had = hero.own[id] || 0;
-    if (had >= best) return { id, level: best, spare: learn(hero, 40) };
+    if (had >= top(id)) return { id, level: had, spare: true };
     hero.own[id] = had + 1;
     const places = items[id].slot === 'card' ? ['card1', 'card2'] : [items[id].slot], free = !had && places.find(place => !hero.worn[place]);
     if (free) hero.worn[free] = id;
@@ -93,22 +107,26 @@ const Loot = (() => {
   }
 
   // --- World 1 ---
-  // p walks and punches, g has a gun, b dives, n is an elite knight, R is the boss.
+  // p walks and punches, g has a gun, b dives, n is an elite knight. The ones with a `boss` name are bosses: R the Gatekeeper, S Sagittarius.
   const foes = {
     p: { letter: 'p', health: .5, attack: 12, defense: 0, speed: 46, xp: 8, wide: 10 }, g: { letter: 'p', health: .45, attack: 12, defense: 0, speed: 40, xp: 10, wide: 10 },
     b: { letter: 'b', health: .8, attack: 16, defense: 5, speed: 52, xp: 14, wide: 11 }, n: { letter: 'n', health: 3, attack: 18, defense: 10, speed: 62, xp: 30, wide: 13 },
-    R: { letter: 'r', health: 12, attack: 15, defense: 15, speed: 50, xp: 90, wide: 24 }
+    d: { letter: 'p', health: 2.5, attack: 0, defense: 0, speed: 60, xp: 0, wide: 10 },
+    R: { letter: 'r', boss: 'GATEKEEPER', health: 12, attack: 15, defense: 15, speed: 50, xp: 90, wide: 24 },
+    S: { letter: 'n', boss: 'SAGITTARIUS', health: 11, attack: 14, defense: 12, speed: 58, xp: 110, wide: 30 }
   };
   const foe = (kind, level) => ({ ...foes[kind], health: Math.round(60 * 1.15 ** (level - 1) * foes[kind].health), attack: foes[kind].attack * 1.1 ** (level - 1) });
   const stages = [
-    { id: 'alley', kind: 'fight', name: 'Back Alley', about: 'Pawns block the way to the dojo. Teach them the L.', level: 1, length: 760, par: 45, xp: 25, first: 'splinter', at: [40, 158], waves: [[150, 'pp'], [360, 'ppp'], [590, 'pgp']], crates: [[270, 0], [505, 36]], decks: [[480, 70, 36]] },
-    { id: 'bridge', kind: 'fight', name: 'Lantern Bridge', about: 'Pop guns ahead. Hit a bullet to send it back.', level: 2, length: 900, par: 60, xp: 35, first: 'forkcard', at: [102, 124], waves: [[150, 'gpp'], [370, 'bp'], [560, 'gbg'], [740, 'ppbp']], crates: [[280, 36], [660, 0]], decks: [[250, 80, 36], [620, 70, 40]] },
+    { id: 'alley', kind: 'fight', tune: 'march', press: [1.6, 1.7, 1.6], name: 'Back Alley', about: 'Pawns block the way to the dojo. Show them your combos.', level: 1, length: 760, par: 45, xp: 25, first: 'splinter', at: [40, 158], waves: [[150, 'pp'], [360, 'ppp'], [590, 'pgp']], crates: [[270, 0], [505, 36]], decks: [[480, 70, 36]] },
+    { id: 'bridge', kind: 'fight', tune: 'funk', press: [1.8, 2, 2], name: 'Lantern Bridge', about: 'Pop guns ahead. Hit or parry a bullet to send it back.', level: 2, length: 900, par: 60, xp: 35, first: 'forkcard', at: [102, 124], waves: [[150, 'gpp'], [370, 'bp'], [560, 'gbg'], [740, 'ppbp']], crates: [[280, 36], [660, 0]], decks: [[250, 80, 36], [620, 70, 40]] },
     { id: 'chest', kind: 'chest', name: 'Puzzle Chest', about: 'A chess lock. Give checkmate in 2 to open it.', at: [160, 164], first: 'charge', xp: 30 },
-    { id: 'yard', kind: 'fight', name: 'Dojo Courtyard', about: 'Bishops dive from above. The black knight waits at the end.', level: 3, length: 960, par: 75, xp: 45, first: 'padding', at: [212, 118], waves: [[150, 'bpp'], [360, 'gbp'], [570, 'bgb'], [790, 'npp']], crates: [[270, 0], [480, 36], [700, 0]], decks: [[450, 80, 36]] },
-    { id: 'gate', kind: 'boss', name: 'The Gatekeeper', about: 'A rook the size of a door. It moves in straight lines and hits like a wall.', level: 4, length: 320, par: 70, xp: 60, at: [276, 78], waves: [[0, 'R']], crates: [], decks: [] }
+    { id: 'yard', kind: 'fight', tune: 'storm', press: [1.8, 2.2, 2.2], name: 'Dojo Courtyard', about: 'Bishops dive from above. The black knight waits at the end.', level: 3, length: 960, par: 75, xp: 45, first: 'padding', at: [212, 118], waves: [[150, 'bpp'], [360, 'gbp'], [570, 'bgb'], [790, 'npp']], crates: [[270, 0], [480, 36], [700, 0]], decks: [[450, 80, 36]] },
+    { id: 'gate', kind: 'boss', tune: 'gate', press: [1.2, 1.1, 1.1], name: 'The Gatekeeper', about: 'A rook the size of a door. You never know what comes next, but it glows first. Watch where.', level: 4, length: 320, par: 70, xp: 60, at: [276, 78], waves: [[0, 'R']], crates: [], decks: [] },
+    // The star sign bosses. `sky` keeps them off the road, `prize` is an item that only they drop. See zodiac.js.
+    { id: 'archer', kind: 'boss', sky: true, tune: 'stars', press: [1.3, 1.6, 1.3], name: 'Sagittarius', about: 'Half knight, half horse, and he never misses. Send his arrows back.', hint: 'Watch where it glows. Bow: arrows, so block them or hit them back. Over his head: move out of the rings. Hooves: jump over him, twice. Tail: get away from behind him. Two arrows sent back make him dizzy.', level: 5, length: 320, par: 80, xp: 80, first: 'archer', prize: 'archer', at: [196, 54], waves: [[0, 'S']], crates: [], decks: [] }
   ];
   const chest = { belt: 'red', count: 2, goal: 'Open the chest: mate in 2', fen: 'r6k/6pp/7N/8/2Q5/8/5PPP/6K1 w - - 0 1' };
   const open = (hero, index) => index === 0 || Boolean(hero.stars[stages[index - 1].id]);
-  return { tiers, slots, items, skills, stages, chest, best, promise, fresh, load, need, learn, stats, boosted, powers, hit, odds, roll, take, wear, foe, open };
+  return { tiers, slots, items, skills, stages, chest, best, promise, fresh, load, cap, need, learn, stats, boosted, powers, elements, armor, hit, odds, roll, find, common, top, take, wear, foe, open };
 })();
 if (typeof module !== 'undefined') module.exports = Loot;

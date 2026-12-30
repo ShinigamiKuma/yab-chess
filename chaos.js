@@ -23,6 +23,7 @@ function paintChaos() {
 }
 
 function resetChaos() {
+  if (typeof Brain !== 'undefined') Brain.stop();
   clash = null;
   cancelAnimationFrame(clashFrame);
   if (clashDialog.open) clashDialog.close();

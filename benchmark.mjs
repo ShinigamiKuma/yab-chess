@@ -81,7 +81,7 @@ console.log('All ' + trials.length + ' trials and the quest chest proven.');
   const unlucky = Loot.fresh(), drops = Array.from({ length: Loot.promise }, () => Loot.items[Loot.roll(unlucky, true, () => .1)].tier);
   assert.equal(drops.at(-1), 'relic', 'A relic is certain by boss ' + Loot.promise); assert.ok(!drops.slice(0, -1).includes('relic')); assert.equal(drops[0], 'uncommon', 'The first boss never drops a common');
   assert.equal(Loot.hit(20, 100), 10, '100 defense halves damage');
-  assert.equal(Object.keys(Loot.items).length, 12); for (const item of Object.values(Loot.items)) assert.ok(item.art.split('|').length <= 12 && item.art.split('|').every(row => row.length === 12), item.name + ' art is the right size');
+  assert.equal(Object.keys(Loot.items).length, 15); for (const item of Object.values(Loot.items)) assert.ok(item.art.split('|').length <= 12 && item.art.split('|').every(row => row.length === 12), item.name + ' art is the right size');
   const hero = Loot.fresh(); for (let i = 0; i < 7; i++) Loot.take(hero, 'splinter'); assert.deepEqual([hero.own.splinter, hero.worn.weapon], [5, 'splinter'], 'Copies stop at the best level');
   for (const junk of [null, 5, { level: 'x', own: { splinter: 99, hack: 1 }, worn: { weapon: 'crown', armor: 'padding' }, stars: { alley: 9 } }]) assert.deepEqual(Loot.load(junk), Loot.fresh(), 'A damaged save falls back safely');
   assert.deepEqual(Loot.load(JSON.parse(JSON.stringify(hero))), hero, 'A good save comes back the same');
@@ -131,7 +131,7 @@ async function visit(width, height, touch, script) {
     };
     const square = async name => { const index = (8 - name[1]) * 8 + 'abcdefgh'.indexOf(name[0]); await press(...await js(`Scene.project(${index},state.board[${index}]==='.'?.02:.4)`)); };
     const move = async (from, to) => { await square(from); await square(to); };
-    await send('Runtime.enable'); await send('Page.enable');
+    await send('Runtime.enable'); await send('Page.enable'); setInterval(() => socket.readyState === 1 && send('Page.bringToFront').catch(() => {}), 1000).unref();
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: touch ? 2 : 1, mobile: touch });
     if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
     await send('Page.navigate', { url: page });
@@ -291,9 +291,10 @@ async function menusAndCrowd({ js, tap, until }) {
   assert.ok(new Set(splits).size > 6 && splits.every(v => v > 0 && v < 1) && Math.max(...splits) - Math.min(...splits) > .15, 'The crowd splits differently each match');
   await tap('#go-quest'); await sleep(300); await tap('#go-gear'); assert.equal(await js(`$('gear').scrollWidth<=$('gear').clientWidth`), true, 'Gear fits a small phone'); await tap('#gear-back'); await js(`document.querySelector('#quest [data-back]').click()`);
   for (const [button, page] of [['#go-guide', 'guide'], ['#go-training', 'training'], ['#go-friend', 'friend'], ['#go-quick', 'setup'], ['#go-run', 'run'], ['#go-trials', 'trials'], ['#go-quest', 'quest'], ['#go-player', 'player']]) {
+    if (page === 'training') { await tap('#go-games'); await until("document.body.dataset.screen==='games'"); }
     await tap(button); await until(`document.body.dataset.screen==='${page}'`);
     assert.equal(await js(`$('${page}').scrollWidth<=$('${page}').clientWidth`), true, page + ' fits a small phone');
-    await js(`document.querySelector('#${page} [data-back]').click()`); await until(`document.body.dataset.screen==='title'`);
+    await js(`document.querySelector('#${page} [data-back]').click()`); if (page === 'training') { await until("document.body.dataset.screen!=='training'"); await js('title()'); } await until(`document.body.dataset.screen==='title'`);
   }
   // Random characters are always valid, differ, and stay after a reload. Broken codes are refused.
   assert.deepEqual(await js(`(()=>{const all=Array.from({length:400},People.roll),c=document.createElement('canvas').getContext('2d');all.forEach((p,i)=>People.draw(c,p,30,60,i*.1,i%3===0));return [all.every(People.valid),new Set(all).size>395,['p','p99','q1111111111','p1111111119',null,5,'p11111111111'].some(People.valid),People.valid(progress.look)]})()`), [true, true, false, true], 'Characters');
@@ -305,7 +306,7 @@ async function menusAndCrowd({ js, tap, until }) {
   assert.equal(await js(`$('family-only').hidden`), true, 'Family portraits need a family name');
   await js(`(async()=>{window.made=await Names.make('TEST HERO');reserved.push(made.entry);return 1})()`); assert.equal(await type('test hero', 'wrong'), 'COOL CAT', 'A wrong code fails');
   assert.equal(await type('test hero', await js('made.code.toLowerCase()')), 'TEST HERO', 'The right code works'); await tap('#pick-me label:nth-child(4)');
-  assert.deepEqual(await js(`[progress.me,$('player-face').width,myFace(),JSON.parse(localStorage.getItem('yab-chess-ultimate')).name]`), [2, 40, 'f2', 'TEST HERO'], 'A family portrait can be picked');
+  assert.deepEqual(await js(`[progress.me,$('player-face').width,myFace(),JSON.parse(localStorage.getItem('yab-movement-room')).name]`), [2, 40, 'f2', 'TEST HERO'], 'A family portrait can be picked');
   assert.equal(await type('cool cat'), 'COOL CAT'); assert.equal(await js('[progress.me,progress.code,nameKey].every(v=>v==null)&&myFace()===progress.look'), true, 'Giving up the name gives up the portrait');
 }
 
@@ -319,7 +320,7 @@ async function viewsAndFights({ js, until, tap, move, send }) {
     assert.equal(await js(`document.body.classList.contains('flat')`), flat, view + ' view is on');
     if (!flat) { assert.deepEqual(await js(mispicked(view === 'fine' ? [.15, .4] : [.4])), [], view + ' picks the square under the pointer'); await js(`$('settings').close()`); assert.equal(await js(boardFits), true, view + ' board fits'); await js('openSettings()'); }
   }
-  assert.equal(await js(`JSON.parse(localStorage.getItem('yab-chess-ultimate')).settings.fine`), true, 'The view is remembered');
+  assert.equal(await js(`JSON.parse(localStorage.getItem('yab-movement-room')).settings.fine`), true, 'The view is remembered');
   await tap('#pick-fights [value=big]'); await js(`$('settings').close();${board}`); await sleep(900);
   await move('e4', 'd5'); await sleep(300); assert.equal(await js('played.length>2&&!Fight.open'), true, 'Pawn fights can be skipped');
   await js(`progress.settings.fights='all';${board}`); await sleep(900); await move('e4', 'd5'); await until(`$('fight').dataset.phase==='race'`);
@@ -327,7 +328,7 @@ async function viewsAndFights({ js, until, tap, move, send }) {
   for (let i = 0; i < 3; i++) await press(keyFor[await js(nextSign('w', 3))]);
   await until(`$('fight').dataset.phase==='super'`, 1000); assert.equal(await js('played.length'), 3, 'The computer waits for the fight'); await until('!Fight.open');
   assert.ok(await js('match.score') >= score + 100, 'Winning a fight scores'); await until('played.length===4');
-  await until('!match.busy'); if (await js('Fight.open')) await tap('#fight-skip');
+  await until('!match.busy||Fight.open'); if (await js('Fight.open')) await tap('#fight-skip');
   // Combos grow from the first opponent to the last boss.
   const sizes = await js(`(()=>{const real=match;const out=cast.map(foe=>{match={mode:'run',foe,human:'w'};return [comboSize('p'),comboSize('q')]});match=real;return out})()`);
   assert.deepEqual([sizes[0], sizes.at(-1)], [[3, 5], [8, 10]], 'Combo lengths'); assert.ok(sizes.every((pair, i) => !i || pair[0] >= sizes[i - 1][0] - 1), 'Combos never drop by more than one');
@@ -337,7 +338,7 @@ async function viewsAndFights({ js, until, tap, move, send }) {
   for (let i = 0; i < 3; i++) { const right = await js(`Fight.sequence(5,9)[document.querySelectorAll('#fight-w .inputs .done').length]`); await press(keyFor[Object.keys(keyFor).find(sign => sign !== right)]); await sleep(450); }
   assert.equal(await js(`document.querySelector('#fight-w .tries').textContent`), '♡♡♡', 'All tries are used'); await until(`$('fight').dataset.phase==='super'`, 2500); await tap('#fight-skip'); assert.equal(await js('lost'), 'b', 'A broken combo loses');
   // Keys can be changed, clashes swap, and the choice is saved.
-  await js('openSettings()'); await tap('#settings [data-open-keys]'); await tap('[data-key=S]'); await press('w'); assert.deepEqual(await js('[Controls.keys().S,Controls.keys().U,Controls.sign("ArrowLeft"),JSON.parse(localStorage.getItem("yab-chess-ultimate")).keys.S]'), ['w', 'arrowleft', 'U', 'w'], 'Keys can be remapped');
+  await js('openSettings()'); await tap('#settings [data-open-keys]'); await tap('[data-key=S]'); await press('w'); assert.deepEqual(await js('[Controls.keys().S,Controls.keys().U,Controls.sign("ArrowLeft"),JSON.parse(localStorage.getItem("yab-movement-room")).keys.S]'), ['w', 'arrowleft', 'U', 'w'], 'Keys can be remapped');
   await tap('[data-preset=wasd]'); assert.equal(await js('Controls.sign("ArrowLeft")'), 'S'); await js(`$('keys').close();$('settings').close()`);
   // Every guest is cut out and ready.
   assert.deepEqual(await js('family.map(one=>[one.cut.split(" ").every(row=>row.split(",").every(s=>{const [a,b]=s.split("-").map(Number);return a>=0&&b<40&&a<=b})),one.image.naturalWidth,Boolean(one.figure())])'), Array(4).fill([true, 40, true]), 'All four guests are ready');
@@ -397,11 +398,12 @@ async function computerAndKeyboard({ js, until, send }) {
   assert.match(await js(`cells[36].getAttribute('aria-label')`), /^e4, White pawn/);
 }
 
-const [desktop, phone, deluxe, quest] = await Promise.all([
-  session(1366, 768, false, crownRun), session(390, 844, true, crownRun), session(1280, 720, false, viewsAndFights), session(412, 915, true, questBoss), session(390, 780, true, crownQuest),
+// World 1 has new moves here, so look-world.mjs and look-zodiac.mjs in Game-Kit play it instead of questBoss and crownQuest.
+const [desktop, phone, deluxe] = await Promise.all([
+  session(1366, 768, false, crownRun), session(390, 844, true, crownRun), session(1280, 720, false, viewsAndFights),
   session(360, 640, true, dojoTrials), session(844, 390, true, twoPlayers), session(1100, 760, false, computerAndKeyboard),
   session(1000, 700, false, onlineRules), session(320, 568, true, menusAndCrowd)
 ]);
-for (const sample of [desktop, phone, deluxe, quest]) assert.ok(sample.medianFrameMs < 40, 'Captures stay smooth: ' + sample.medianFrameMs + ' ms');
-console.log('Crown Run, Crown Quest, taunts, trials, two players, views, fights, duels, special moves, clocks, saves, keyboard, online rules, menus and crowd passed.');
-console.log(JSON.stringify({ desktop, phone, deluxe, quest }));
+for (const sample of [desktop, phone, deluxe]) assert.ok(sample.medianFrameMs < 40, 'Captures stay smooth: ' + sample.medianFrameMs + ' ms');
+console.log('Crown Run, taunts, trials, two players, views, fights, duels, special moves, clocks, saves, keyboard, online rules, menus and crowd passed.');
+console.log(JSON.stringify({ desktop, phone, deluxe }));

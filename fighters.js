@@ -29,6 +29,13 @@ const Fighters = (() => {
     const age = t - at;
     if (age < 0 || age > 1.1) return;
     if (age < .07 && !calm) disc('#ffffff', x, y, 34 * size);
+    // Big ones climb: a column of fire that turns to smoke and lifts off.
+    if (size >= 1.2) for (let i = 9; i >= 0; i--) {
+      const k = (age - i * .016) / .92; if (k < 0 || k > 1) continue;
+      const r = (12 - i * .5) * size * .8 * (k < .12 ? k / .12 : 1 - Math.max(0, k - .4) * 1.5), px = x + Math.sin(i * 2.4) * 7 * size, py = y - i * 5 * size * Math.min(1, k * 6) - Math.max(0, k - .45) * 46 * size; if (r < 1) continue;
+      const tones = k < .16 ? ['#ff9d2e', '#ffe45e', '#ffffff'] : k < .42 ? ['#b8331f', '#f07a24', '#ffce5a'] : ['#2b1e29', '#4a343c', '#6f4f48'];
+      disc(tones[0], px, py, r); disc(tones[1], px - r * .2, py - r * .22, r * .66); disc(tones[2], px - r * .3, py - r * .4, r * .3);
+    }
     for (let i = 0; i < 15; i++) {
       const start = grain(i, 3, 1) * .22, k = (age - start) / .75;
       if (k < 0 || k > 1) continue;
@@ -64,7 +71,13 @@ const Fighters = (() => {
     dash: [.75, -1, -.6, -1.2, -.7, 1.2, .3, -.9, -1.2], punch: [.4, 1.57, 1.57, -.6, .9, .75, .05, -.75, -.8], kick: [-.45, -.4, .8, -.9, .5, 1.75, 1.65, -.1, -.1],
     upper: [-.15, 2.9, 3, -.4, .7, .5, -.5, -.3, -.8], hurt: [-.55, .3, 1.2, -.3, .5, .6, .2, -.1, -.4], fall: [-1.35, -2.4, -2, -2, -1.7, 1.6, 1.2, 1.2, .8],
     dive: [.3, -1, -.6, -1.3, -.9, 1.25, 1.3, .7, -1.1], flip: [.9, .8, 1.9, .5, 1.7, 1.9, .2, 1.6, -.1], win: [-.05, 2.7, 3.2, .9, -.9, .35, 0, -.35, -.1],
-    brace: [.25, 1.3, 2.4, 1.1, 2.3, .7, -.2, -.6, -.9], aim: [.12, 1.5, 1.57, 1.2, 1.8, .5, -.05, -.5, -.7], shock: [-.2, 2.4, 2.8, 2.2, 2.7, .25, 0, -.25, 0]
+    punch2: [.55, 1.75, 1.4, -.9, .5, .9, .05, -.85, -1], kick2: [-.3, -.6, .6, -1.1, .3, 1.45, .9, -.15, -.2], upper2: [-.3, 3.3, 3.5, -.6, .5, .6, -.4, -.4, -.9],
+    sweep: [.45, .9, 1.9, -.6, .8, 1.35, 1.4, -.5, -1.9], sweep2: [.6, 1.2, 1.6, -1.1, .3, 1.5, 1.55, -.6, -2], hammer: [-.2, 2.7, 2.5, 2.5, 2.3, .7, 0, -.6, -.9], hammer2: [.75, 1, .7, .8, .5, .9, .1, -.8, -1], crouch: [.35, 1.2, 2.4, 1, 2.3, 1.3, -.9, -.3, -1.7],
+    reel: [-.85, -.7, .2, -1.2, -.4, .95, .3, -.45, -.95], fold: [.75, .9, 1.5, .5, 1.2, .25, -.5, -.55, -.95],
+    // The archer who is half horse.
+    hold: [.05, .9, 1.3, .6, 1.6, .2, -.05, -.2, -.4], trot1: [.1, .9, 1.4, .6, 1.6, .55, .1, -.3, -.7], trot2: [.1, 1, 1.4, .5, 1.5, -.3, -.7, .55, .1], gallop1: [.4, 1.2, 1.5, .9, 1.3, 1.25, 1, 1, .7], gallop2: [.5, 1, 1.4, .8, 1.2, -.4, -1.3, -.7, -1.6],
+    bow: [-.05, 1.57, 1.57, -1.3, 1.5, .15, -.05, -.2, -.45], bowUp: [-.25, 2.6, 2.6, -1, 2.7, .15, -.05, -.2, -.45], rear: [.1, 2.4, 2.6, .9, 1.9, 1.9, .3, 1.5, .1], buck: [.55, .9, 1.2, .7, 1.4, .1, -.1, -.15, -.35],
+    tuck: [1.2, 1.3, 2.3, 1.1, 2.1, 2.1, -.5, 1.9, -.7], brace: [.25, 1.3, 2.4, 1.1, 2.3, .7, -.2, -.6, -.9], aim: [.12, 1.5, 1.57, 1.2, 1.8, .5, -.05, -.5, -.7], shock: [-.2, 2.4, 2.8, 2.2, 2.7, .25, 0, -.25, 0]
   };
   // Keys are [time, pose, x, height]. Movement is smooth, but poses only change 15 times a second, like hand-drawn frames.
   function act(t, keys) {
@@ -83,11 +96,13 @@ const Fighters = (() => {
   const sideOf = letter => letter === letter.toUpperCase() ? 'w' : 'b';
   const dress = (kind, side) => side === 'w' ? kind.toUpperCase() : kind;
   // Fighters wear the piece set chosen in Settings.
+  // A color from the shop, worn by the quest's hero only.
+  let coat = '';
   function outfit(letter) {
-    const key = letter + progress.skin, kind = letter.toLowerCase(), side = sideOf(letter);
+    const key = letter + progress.skin + (sideOf(letter) === 'w' ? coat : ''), kind = letter.toLowerCase(), side = sideOf(letter);
     if (outfits[key]) return outfits[key];
     const classic = progress.skin === 'classic', set = skins[progress.skin][side];
-    return outfits[key] = { ...shapes[kind], cloth: tones(classic ? wardrobe[side][kind] : set[1]), skin: classic ? side === 'w' ? ['#99624b', '#d99956', '#ffd681'] : ['#3c4c8c', '#647dc2', '#93d5ef'] : tones(set[0]),
+    return outfits[key] = { ...shapes[kind], cloth: tones(coat && side === 'w' ? coat : classic ? wardrobe[side][kind] : set[1]), skin: classic ? side === 'w' ? ['#99624b', '#d99956', '#ffd681'] : ['#3c4c8c', '#647dc2', '#93d5ef'] : tones(set[0]),
       pants: kind === 'k' ? ['#d8d8e8', '#f4f4ff', '#ffffff'] : side === 'w' ? ['#2b2340', '#463a66', '#6a5a94'] : ['#1d2450', '#33407a', '#5265a6'], belt: side === 'w' ? '#ffe45e' : '#d6f9ff' };
   }
   function limb([x, y], angle, length, width, tones, to) {
@@ -95,25 +110,32 @@ const Fighters = (() => {
     for (const [tone, w, dx, dy] of [[tones[0], width, 0, 0], [tones[1], width - 2, -.5, -.5], [tones[2], Math.max(1, width - 5), -1.5, -1.5]]) for (let i = 0; i <= length; i += width > 12 ? 2 : 1) { const k = i / (length || 1); disc(tone, mix(x, end[0], k) + dx, mix(y, end[1], k) + dy, w / 2, to); }
     return end;
   }
-  function fighter(letter, { pose, x, up = 0 }, { face = 1, mood = 'mad', white = 0, spin = 0, headless = false, bare = false, scale = 1, ghost = 0, gun = false, solid = '', blade = null } = {}) {
-    const kind = letter.toLowerCase(), b = outfit(letter), f = layer;
+  function fighter(letter, { pose, x, up = 0 }, { face = 1, mood = 'mad', white = 0, spin = 0, headless = false, bare = false, scale = 1, ghost = 0, gun = false, solid = '', blade = null, horse = '', bow = null } = {}) {
+    const kind = letter.toLowerCase(), b = horse ? { ...outfit(letter), cloth: tones('#7a35b8'), belt: '#ffe45e' } : outfit(letter), f = layer;
     f.setTransform(1, 0, 0, 1, 0, 0); f.clearRect(0, 0, W, H); f.imageSmoothingEnabled = false;
-    f.translate(Math.round(x), Math.round(FLOOR - up)); f.scale(face * scale, scale);
+    f.translate(Math.round(x), Math.round(FLOOR - up)); f.scale(face * scale, scale); if (horse) f.translate(16, 0);
     if (spin) { f.translate(0, -34); f.rotate(spin); f.translate(0, 34); }
-    const [lean, a1, a2, c1, c2, l1, l2, m1, m2] = pose, drop = Math.max(Math.cos(l1) + Math.cos(l2), Math.cos(m1) + Math.cos(m2)) * b.leg, hip = [0, -drop - 2], neck = [Math.sin(lean) * b.torso, hip[1] - Math.cos(lean) * b.torso];
+    const [lean, a1, a2, c1, c2, l1, l2, m1, m2] = pose, hind = horse ? { kick: [[-1.75, -1.6], [-1.5, -1.45]], rear: [[.1, -.25], [-.25, -.5]], stand: [[.12, -.2], [-.12, -.4]], run: [[.15 - l1 * .7, -.35 - l1 * .7], [.1 - m1 * .7, -.4 - m1 * .7]] }[horse] : [], drop = Math.max(...[[l1, l2], [m1, m2], ...hind].map(([one, two]) => Math.cos(one) + Math.cos(two))) * b.leg, hip = [0, -drop - 2], neck = [Math.sin(lean) * b.torso, hip[1] - Math.cos(lean) * b.torso];
     const cloth = bare ? b.skin : b.cloth, sleeve = kind === 'n' || bare ? b.skin : b.cloth, shoulder = [neck[0], neck[1] + 4], dim = tones => [tones[0], tones[0], tones[1]];
     const arm = (at, one, two, tones, fist) => { const elbow = limb(at, one, b.arm, b.limb, tones, f), hand = limb(elbow, two, b.arm * .8, b.limb - 1, tones, f); disc(fist[0], ...hand, b.limb * .72, f); disc(fist[1], hand[0] - 1, hand[1] - 1, b.limb * .5, f); return hand; };
-    const leg = (one, two, tones) => { const knee = limb(hip, one, b.leg, b.limb + 1, tones, f), foot = limb(knee, two, b.leg, b.limb, bare ? b.skin : tones, f); box('#1d1526', foot[0] - 3, foot[1] - 2, b.limb + 5, 5, f); box('#4b3a58', foot[0] - 2, foot[1] - 2, b.limb + 1, 2, f); };
+    const leg = (one, two, tones, from = hip) => { const knee = limb(from, one, b.leg, b.limb + 1, tones, f), foot = limb(knee, two, b.leg, b.limb, bare ? b.skin : tones, f); box('#1d1526', foot[0] - 3, foot[1] - 2, b.limb + 5, 5, f); box('#4b3a58', foot[0] - 2, foot[1] - 2, b.limb + 1, 2, f); };
     // A scarf or cape trails behind.
     if (!bare && (kind === 'n' || kind === 'q' || kind === 'k')) for (let i = 0; i < (kind === 'n' ? 20 : 26); i++) { const w = kind === 'n' ? 5 : 8 + i * .3; box(i % 7 > 4 ? b.cloth[0] : b.cloth[1], neck[0] - 5 - i * (kind === 'n' ? 1.1 : .5) - lean * i * .8, neck[1] + 1 + i * (kind === 'n' ? .35 : 1) + Math.sin(clock * 11 - i * .4) * i * .13, w, 4, f); }
     arm([shoulder[0] - 3, shoulder[1]], c1, c2, dim(sleeve), b.skin);
-    leg(m1, m2, dim(b.pants));
+    // The horse half: a tail of stars, two hind legs and a long back with a constellation on it.
+    if (horse) {
+      const rump = [hip[0] - 34, hip[1] + 2];
+      for (let i = 0; i < 26; i++) box(i % 6 === 3 ? '#ffe45e' : i % 2 ? '#7a35b8' : '#c58bff', rump[0] - 5 - i * .75, rump[1] - 5 + i * .8 + Math.sin(clock * 9 - i * .35) * i * .16, 5 - i * .1, 4, f);
+      leg(...hind[1], dim(b.skin), rump); leg(m1, m2, dim(b.skin));
+      limb(rump, Math.PI / 2 + .06, 34, 18, b.skin, f); leg(...hind[0], b.skin, rump);
+      const spots = [[-32, -3], [-25, 2], [-18, -4], [-10, 1]]; spots.forEach(([dx, dy], i) => { const [px, py] = [hip[0] + dx, hip[1] + dy]; if (i) { const [qx, qy] = [hip[0] + spots[i - 1][0], hip[1] + spots[i - 1][1]]; for (let k = 0; k < 1; k += .15) box('#b79cff', mix(qx, px, k), mix(qy, py, k), 1, 1, f); } box('#fff6c0', px - 1, py - 1, 3, 3, f); });
+    } else leg(m1, m2, dim(b.pants));
     limb([hip[0], hip[1] - 1], Math.PI + lean, 0, b.chest, cloth, f);
     limb(hip, Math.PI - lean, b.torso - 3, b.chest, cloth, f);
     if (kind === 'r') for (let i = 0; i < 6; i++) box(b.cloth[0], hip[0] + mix(0, neck[0], i / 6) - 11 + i % 2 * 5, hip[1] - i * 4, 9, 1, f);
     if (bare) { box(b.pants[1], hip[0] - b.chest / 2, hip[1] - 5, b.chest, 12, f); for (const [hx, hy] of [[-9, -2], [-1, 2], [6, -2]]) { box('#ff4b5f', hx, hip[1] + hy, 2, 2, f); box('#ff4b5f', hx + 3, hip[1] + hy, 2, 2, f); box('#ff4b5f', hx, hip[1] + hy + 1, 5, 2, f); box('#ff4b5f', hx + 1, hip[1] + hy + 3, 3, 1, f); } }
     else { box(b.belt, hip[0] - b.chest / 2, hip[1] - 3, b.chest, 3, f); if (kind === 'n') box(b.belt, hip[0] - 7, hip[1], 3, 9, f); }
-    leg(l1, l2, b.pants);
+    leg(l1, l2, horse ? b.skin : b.pants);
     let eyes = [0, 0];
     if (!headless) {
       const art = icon(letter), top = 21 - pieceArt[kind].length, tall = b.head + 1, size = 2, hx = neck[0] - 17 + (kind === 'n' ? 3 : 0), hy = neck[1] - tall * size + 3;
@@ -133,6 +155,12 @@ const Fighters = (() => {
     }
     const hand = arm(shoulder, a1, a2, sleeve, [b.skin[1], b.skin[2]]);
     if (blade) { const guard = limb(hand, a2, 4, 8, [blade[0], blade[0], blade[1]], f); limb(guard, a2, 23, 5, blade, f); }
+    if (bow !== null) {
+      const [dx, dy] = [Math.sin(a2), Math.cos(a2)], pull = [hand[0] - dx * (3 + bow * 13), hand[1] - dy * (3 + bow * 13)], tip = side => [hand[0] - dy * side * 19 - dx * 3, hand[1] + dx * side * 19 - dy * 3];
+      for (const side of [1, -1]) { const [tx, ty] = tip(side); for (let k = 0; k <= 1; k += .05) box('#f4f0ff', mix(tx, pull[0], k), mix(ty, pull[1], k), 1, 1, f); }
+      for (let i = -1; i <= 1; i += .05) { const out4 = (1 - i * i) * 7 - 3, px = hand[0] - dy * i * 19 + dx * out4, py = hand[1] + dx * i * 19 + dy * out4; box(Math.abs(i) > .8 ? '#fff6c0' : '#ffb52e', px - 1, py - 1, 3, 3, f); }
+      if (bow > 0) { for (let k = 0; k <= 1; k += .04) box('#fff6c0', mix(pull[0], hand[0] + dx * 13, k) - .5, mix(pull[1], hand[1] + dy * 13, k) - .5, 2, 2, f); disc('#ffffff', hand[0] + dx * 14, hand[1] + dy * 14, 2.5, f); }
+    }
     if (gun) { box('#241c2c', hand[0] - 5, hand[1] - 4, 20, 5, f); box('#6d6a80', hand[0] - 4, hand[1] - 4, 18, 2, f); box('#5b3a22', hand[0] - 3, hand[1], 4, 5, f); }
     f.setTransform(1, 0, 0, 1, 0, 0);
     // A dark outline around the whole body, then the body itself.
@@ -503,10 +531,12 @@ const Fighters = (() => {
   // Crown Quest draws many fighters at once, so it keeps finished frames and reuses them.
   const stamps = new Map();
   function stamp(letter, name, pose, x, up, { face = 1, ...look } = {}) {
-    const phase = 'nqk'.includes(letter.toLowerCase()) ? Math.floor(clock * 7) % 4 : 0, key = [letter, progress.skin, name, phase, JSON.stringify(look)].join();
+    const phase = 'nqk'.includes(letter.toLowerCase()) && !look.ghost && !/^(brace|punch|upper).*run1run2/.test(name) ? Math.floor(clock * 7) % 4 : 0, key = [letter, progress.skin, coat, name, phase, JSON.stringify(look)].join();
     let frame = stamps.get(key);
-    if (!frame) {
-      if (stamps.size > 300) stamps.clear();
+    if (frame) { stamps.delete(key); stamps.set(key, frame); }
+    else {
+      // Full: forget the picture that was used longest ago.
+      if (stamps.size >= 400) stamps.delete(stamps.keys().next().value);
       const real = g, now = clock;
       frame = document.createElement('canvas'); frame.width = 200; frame.height = H;
       g = frame.getContext('2d'); g.imageSmoothingEnabled = false; clock = phase * .143;
@@ -515,6 +545,11 @@ const Fighters = (() => {
     }
     g.save(); g.translate(Math.round(x), -Math.round(up)); if (face < 0) g.scale(-1, 1); g.drawImage(frame, -100, 0); g.restore();
   }
-  const kit = { W, H, FLOOR, canvas: () => g, box, disc, text, boom, debris, spark, slash, shadow, stamp, poses, mix, clamp, part, foreground, dojo, icon, red, ice, guests };
-  return { kit, setNames(value) { names = value; }, setRing(value) { ring = value; }, setVisit(value) { visit = Array.isArray(value) ? value : value ? shuffled() : null; }, paint, race, superMove, superTime, strikes, storm, finish };
+  // One fighter standing still on a 60 by 84 picture.
+  function preview(canvas, letter, color = '') {
+    const real = g, now = clock, was = coat; g = canvas.getContext('2d'); g.imageSmoothingEnabled = false; clock = 0; coat = color;
+    g.clearRect(0, 0, 60, 84); g.save(); g.translate(-72, -70); fighter(letter, { pose: poses.idle, x: 100 }, { mood: 'happy' }); g.restore(); g = real; clock = now; coat = was;
+  }
+  const kit = { crowd, speedLines, flat, bars, W, H, FLOOR, canvas: () => g, box, disc, text, boom, debris, spark, slash, shadow, stamp, poses, mix, clamp, part, foreground, dojo, icon, red, ice, guests };
+  return { kit, preview, setCoat(value) { coat = value || ''; }, setNames(value) { names = value; }, setRing(value) { ring = value; }, setVisit(value) { visit = Array.isArray(value) ? value : value ? shuffled() : null; }, paint, race, superMove, superTime, strikes, storm, finish };
 })();
