@@ -37,6 +37,7 @@
   <script defer src="game.js"></script>
   <script defer src="story.js"></script>
   <script defer src="brain.js"></script>
+  <script defer src="missile.js"></script>
   <script defer src="backup.js"></script>
   <script defer src="move.js"></script>
   <script defer src="combos.js"></script>
@@ -143,9 +144,9 @@
 
   <section class="screen sheet" id="games" aria-labelledby="games-title">
     <header><button class="back" data-back aria-label="Back to menu">‹</button><h2 id="games-title">Mini Games</h2></header>
-    <p class="lead">Ten seconds each. Beat the computer for coins, or play a friend on this screen.</p>
+    <p class="lead">Quick games. Beat the computer for coins, or play a friend.</p>
     <form id="games-form"><fieldset><legend>Play against</legend><div class="pick row four"><label><input type="radio" name="rival" value="1" checked><span><b>Easy</b><small>2 coins</small></span></label><label><input type="radio" name="rival" value="2"><span><b>Medium</b><small>4 coins</small></span></label><label><input type="radio" name="rival" value="3"><span><b>Hard</b><small>6 coins</small></span></label><label><input type="radio" name="rival" value="0"><span><b>A friend</b><small>One screen</small></span></label></div></fieldset></form>
-    <div class="game-list"><button class="big" data-brain="math"><b>Math Rush</b><small>7 + 5 = ? The most right answers wins</small><small class="best" id="best-math"></small></button><button class="big" data-brain="swipe"><b>Opposite Swipe</b><small>The arrow says left. You go right</small><small class="best" id="best-swipe"></small></button><button class="big" id="go-training"><b>Fight Training</b><small>Enter the combo first, and watch every special move</small></button></div>
+    <div class="game-list"><button class="big" data-brain="math"><b>Math Rush</b><small>7 + 5 = ? The most right answers wins</small><small class="best" id="best-math"></small></button><button class="big" data-brain="swipe"><b>Opposite Swipe</b><small>The arrow says left. You go right</small><small class="best" id="best-swipe"></small></button><button class="big" id="open-missile"><b>Missile Launch</b><small>Hide your king, find theirs in 3 rounds. Also online</small><small class="best" id="best-missile"></small></button><button class="big" id="go-training"><b>Fight Training</b><small>Enter the combo first, and watch every special move</small></button></div>
   </section>
 
   <section class="screen sheet" id="training" aria-labelledby="training-title">
@@ -265,6 +266,12 @@
   <dialog id="ask" aria-labelledby="ask-text"><form method="dialog"><p id="ask-text"></p><div class="choices"><button class="big hot" value="yes"><b>Yes</b></button><button class="big" value="no" autofocus><b>No</b></button></div></form></dialog>
 
   <dialog id="backup" aria-labelledby="backup-title"><h2 id="backup-title"></h2><p id="backup-text"></p><button type="button" class="big hot" id="backup-go"><b></b></button><button type="button" class="big slim" id="backup-no">Not now</button></dialog>
+  <dialog id="missile" tabindex="-1" aria-label="Missile Launch"><header><b id="missile-round"></b><button type="button" id="missile-close">Close</button></header>
+    <div id="missile-talk" role="status"><strong id="missile-say"></strong><span id="missile-more"></span></div>
+    <div id="missile-fields"><section><h3>Their side</h3><div class="field" id="missile-enemy"></div></section><div id="missile-wall" aria-hidden="true"></div><section><h3>Your side</h3><div class="field" id="missile-own"></div></section></div>
+    <button type="button" class="big hot" id="missile-go"></button><div id="missile-sky" aria-hidden="true"></div>
+    <div id="missile-note"><h2 id="missile-title"></h2><p id="missile-text"></p><button type="button" class="big hot" id="missile-start"></button><h3>Online, two devices</h3><div class="pair"><button type="button" id="missile-host">Make a game</button><form id="missile-join"><input id="missile-input" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Game code"><button type="submit">Join</button></form></div><p id="missile-made" hidden>Code <b id="missile-code"></b> <button type="button" id="missile-copy">Copy link</button></p><p id="missile-net" role="status"></p></div>
+  </dialog>
   <dialog id="brain" tabindex="-1"><section id="brain-b" class="brain-half"><h3></h3><strong>0</strong><div class="ask" role="img"></div><div class="picks"></div></section><div id="brain-middle"><div id="brain-bar"><i id="brain-time"></i></div><b id="brain-clock"></b></div><section id="brain-w" class="brain-half"><h3></h3><strong>0</strong><div class="ask" role="img"></div><div class="picks"></div></section><div id="brain-note" role="status"><h2 id="brain-title"></h2><p id="brain-text"></p><button type="button" class="big hot" id="brain-go"></button></div><button type="button" id="brain-skip">Skip</button></dialog>
   <dialog id="story" aria-label="Story: Crown World"><button class="big" id="story-back">Back to chess</button></dialog>
   <dialog id="brawl" class="fight brawl" aria-label="Crown Quest stage" tabindex="-1">

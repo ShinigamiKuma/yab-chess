@@ -6,7 +6,7 @@ Open [index.html](index.html) in Edge or another modern browser. It runs offline
 
 - **Crown Run.** Ten original opponents across four arenas, each with a portrait, a voice and a way of playing. Beating one unlocks the next. Bosses unlock piece sets. Wins are graded S, A, B or C.
 - **Crown Quest.** A real-time side-scrolling adventure. Your knight fights through World 1: three stages, a chest locked by a mate in 2, and a boss. Stages give XP and gear. Gear never changes a chess match.
-- **Story: Crown World.** A 3D world with waves of rivals, levels up to 25, gear in grades from D to SS, a skill tree, typed combos and two star sign bosses, Sagittarius and Taurus. Name, coins and save are shared with chess.
+- **Story: Crown World.** A 3D world with waves of rivals, levels up to 25, gear in grades from D to SS, a skill tree, typed combos and two star sign bosses: Sagittarius, and an early look at Taurus, the last boss. Name, coins and save are shared with chess.
 - **Dojo Trials.** Twenty puzzles in four belts, starting with mate in 1 and ending with mate in 3. The original Royal Fork is Trial 6. A wrong move explains itself.
 - **Quick Match.** Four sparring levels plus every opponent you have beaten, either side, optional clock.
 - **Play a Friend.** Online on two devices with an invite link, or on one screen.
@@ -98,3 +98,5 @@ The two browsers connect directly to each other. The free public PeerJS service 
 Run `node benchmark.mjs` with Node 22 or newer and Microsoft Edge. It compares the engine with the rules, proves every trial and the quest chest have exactly one winning first move, checks the loot odds, then plays the real game in ten headless windows with mouse, touch and keyboard. It takes under a minute. Online play is checked against a stand-in friend, so it needs no internet.
 
 The Chess Academy is not part of this version. It still runs from the `Chess` folder.
+
+- **Mini game: Missile Launch.** Hide your king, find theirs in three rounds. Computer, one screen, or online with a link.

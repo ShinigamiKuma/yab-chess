@@ -80,6 +80,7 @@ const Online = (() => {
     join(name, listener) { start('guest', clean(name), listener); },
     send(message) { if (link?.open) link.send(message); },
     leave() { const old = link; if (old?.open) old.send({ t: 'bye' }); session++; const [oldPeer] = [peer]; link = peer = null; clearInterval(beat); clearTimeout(retry); role = code = guest = ''; setTimeout(() => { old?.close(); oldPeer?.destroy(); }, 300); },
+    cut() { link?.close(); }, // For tests: the line breaks, as on a bad network.
     get connected() { return Boolean(link?.open); },
     get role() { return role; }, get code() { return code; }, get guest() { return guest; }
   };
