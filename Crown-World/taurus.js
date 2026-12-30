@@ -3,7 +3,7 @@
 const Taurus = kit => {
   const TAU = 6.2832, rnd = Math.random, clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ease = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt)), turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
   const { gold, fire, red } = kit.colors, stone = [.75, .8, 1], P = Folk.P, names = { charge: 'CHARGE', slam: 'HAMMER', line: 'WALLS', sweep: 'SWING', bricks: 'FALLING CASTLE', guards: 'PAWNS' };
-  const pain = { charge: 24, slam: 25, wave: 13, line: 17, sweep: 21, bricks: 14, ring: 13 }, edge = 14.2;
+  const pain = { charge: 32, slam: 33, wave: 18, line: 23, sweep: 28, bricks: 19, ring: 17 }, edge = 14.2;
   const tell = (b, c, x = b.x, y = b.y + 5, z = b.z) => { kit.flare(x, y, z, 2.8, c, .5); kit.star(x, y, z, 1.8, c, .3); kit.lamp(x, y, z, 13, c.map(v => v * 1.6), .5); kit.sound('tell', Object.keys(names).indexOf(b.act)); };
   const hit = (o, r, dmg, more) => { const m = kit.me; if (Math.hypot(m.x - o.x, m.z - o.z) < r && m.y - kit.ground(m.x, m.z) < 1.5) return kit.wound(dmg, o, more); };
   function choose(b, d) {

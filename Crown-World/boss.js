@@ -5,7 +5,7 @@ const Boss = kit => {
   const { gold, fire, ice, pink, red, white, volt } = kit.colors;
   const names = { volley: 'ARROWS', rain: 'ARROW RAIN', charge: 'CHARGE', fake: 'FAKE CHARGE', stomp: 'STOMP', kick: 'KICK', blink: 'BEHIND YOU', hunt: 'HUNTING STARS', twister: 'TORNADOES', stars: 'STARFALL', guards: 'PAWNS', cross: 'STAR WHEEL' };
   // How much he hurts, before armor.
-  const pain = { arrow: 11, rain: 13, charge: 24, stomp: 24, kick: 20, star: 25, wave: 14, hunt: 12, ring: 13, twister: 13 };
+  const pain = { arrow: 13, rain: 15, charge: 28, stomp: 28, kick: 23, star: 29, wave: 16, hunt: 14, ring: 15, twister: 15 };
 
   function tell(b, c, x = b.x, y = b.y + 5, z = b.z) { kit.flare(x, y, z, 2.8, c, .5); kit.star(x, y, z, 1.8, c, .3); kit.lamp(x, y, z, 13, c.map(v => v * 1.6), .5); kit.sound('tell', Object.keys(names).indexOf(b.act) % 6); }
   const arrow = (b, a, v = 16, c = ice) => kit.shots.push({ x: b.x + Math.sin(a) * 1.9, y: b.y + 1.4, z: b.z + Math.cos(a) * 1.9, vx: Math.sin(a) * v, vz: Math.cos(a) * v, vy: -.25, t: 0, c, dmg: pain.arrow, arrow: true, r: .5, back: b });
