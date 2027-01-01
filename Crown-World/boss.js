@@ -1,11 +1,14 @@
 // How Sagittarius thinks. He links attacks, changes his rhythm, fakes, and picks what beats the way you play.
 // Every attack still lights up first. `kit` is handed over by play.js.
-const Boss = kit => {
+// `prof` tunes one star sign: name (for the banner), w (how often each attack is picked, 1 = normal),
+// pain (how hard his hits are), beat (how quick his warnings are, below 1 is faster), guards (calls for help).
+const Boss = (kit, prof = {}) => {
   const TAU = 6.2832, rnd = Math.random, clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ease = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt)), turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
   const { gold, fire, ice, pink, red, white, volt } = kit.colors;
   const names = { volley: 'ARROWS', rain: 'ARROW RAIN', charge: 'CHARGE', fake: 'FAKE CHARGE', stomp: 'STOMP', kick: 'KICK', blink: 'BEHIND YOU', hunt: 'HUNTING STARS', twister: 'TORNADOES', stars: 'STARFALL', guards: 'PAWNS', cross: 'STAR WHEEL' };
   // How much he hurts, before armor.
-  const pain = { arrow: 13, rain: 15, charge: 28, stomp: 28, kick: 23, star: 29, wave: 16, hunt: 14, ring: 15, twister: 15 };
+  const base = { arrow: 13, rain: 15, charge: 28, stomp: 28, kick: 23, star: 29, wave: 16, hunt: 14, ring: 15, twister: 15 };
+  const pain = Object.fromEntries(Object.entries(base).map(([k, v]) => [k, Math.round(v * (prof.pain ?? 1))]));
 
   function tell(b, c, x = b.x, y = b.y + 5, z = b.z) { kit.flare(x, y, z, 2.8, c, .5); kit.star(x, y, z, 1.8, c, .3); kit.lamp(x, y, z, 13, c.map(v => v * 1.6), .5); kit.sound('tell', Object.keys(names).indexOf(b.act) % 6); }
   const arrow = (b, a, v = 16, c = ice) => kit.shots.push({ x: b.x + Math.sin(a) * 1.9, y: b.y + 1.4, z: b.z + Math.cos(a) * 1.9, vx: Math.sin(a) * v, vz: Math.cos(a) * v, vy: -.25, t: 0, c, dmg: pain.arrow, arrow: true, r: .5, back: b });
@@ -15,12 +18,15 @@ const Boss = kit => {
     const h = kit.habits, w = { volley: d > 5 ? 3 : 1, rain: 2, charge: d > 5 ? 3 : 1.4, fake: d > 5 ? 1.6 : .8, stomp: d < 6 ? 2.6 : .6, kick: behind && d < 5 ? 7 : d < 3.4 ? 2 : 0, blink: b.stage > 0 ? 2 : .7, hunt: 1.6, cross: b.stage > 0 ? 1.8 : .6, twister: b.stage > 0 && !kit.twisters.some(t => t.chase) ? 1.6 : 0, stars: b.stage > 0 ? 2 : 0 };
     // He watches: blockers get what cannot be blocked, rollers get attacks that come in waves, jumpers get arrows.
     const all = h.guard + h.dodge + h.jump + 1; w.stomp *= 1 + h.guard / all * 1.8; w.stars *= 1 + h.guard / all; w.kick *= 1 + h.guard / all; w.rain *= 1 + h.dodge / all * 1.5; w.hunt *= 1 + h.dodge / all * 1.8; w.volley *= 1 + h.jump / all * 1.8;
+    // A call for help is only picked by some signs (prof.guards), and only once per fight, after the second stage.
+    w.guards = b.stage && !b.called ? (prof.guards ?? 0) : 0;
+    for (const k in w) w[k] *= prof.w?.[k] ?? 1;
     for (const [i, n] of b.past.entries()) w[n] *= i ? .55 : .12; let n = rnd() * Object.values(w).reduce((a, v) => a + v, 0); for (const k in w) { n -= w[k]; if (n <= 0) return k; } return 'volley';
   }
   function start(b, act, to) {
     b.act = act; b.past = [act, ...b.past].slice(0, 2); b.t = 0; b.n = 0; b.hitMe = false; b.done = 0; b.aim = to; b.shape = Math.floor(rnd() * 3);
     // The wait before each attack is never quite the same. Rollers get longer ones, so rolling too soon is punished.
-    const h = kit.habits, eager = h.dodge / (h.guard + h.dodge + h.jump + 1); b.beat = .82 + rnd() * .3 + (rnd() < .3 ? .22 + eager * .25 : 0) - b.stage * .05; kit.foresee(b, names[act], act === 'fake');
+    const h = kit.habits, eager = h.dodge / (h.guard + h.dodge + h.jump + 1); b.beat = (.82 + rnd() * .3 + (rnd() < .3 ? .22 + eager * .25 : 0) - b.stage * .05) * (prof.beat ?? 1); kit.foresee(b, names[act], act === 'fake');
   }
   function finish(b, rest, d) { b.up = 0; b.rear = 0; b.chain++; const link = [.28, .5, .66][b.stage], most = [2, 3, 4][b.stage]; b.act = 'idle'; if (b.chain < most && rnd() < link) b.cool = .06 + rnd() * .16; else { b.cool = rest * [1.1, .95, .85][b.stage] + b.chain * .22; b.chain = 0; } }
 
@@ -28,7 +34,7 @@ const Boss = kit => {
     const m = kit.me, T = kit.temple, dx = m.x - b.x, dz = m.z - b.z, d = Math.hypot(dx, dz), to = Math.atan2(dx, dz), behind = Math.abs(turn(b.yaw, to)) > 2; b.t += dt; b.gait += dt * (3 + b.pace * 9); b.white = Math.max(0, b.white - dt * 7); b.past ||= []; b.stage ||= 0; b.chain ||= 0; b.poked = Math.max(0, (b.poked || 0) - dt * 1.5);
     const share = b.hp / b.max, quarter = Math.floor(share * 4); if (quarter < (b.quarter ?? 4) && quarter > 0) { b.quarter = quarter; kit.heart(b.x, b.y + 3, b.z); }
     // New stages: under 60% he calls lightning and tornadoes, under 28% the edge of the floor burns.
-    if (b.stage === 0 && share < .6 || b.stage === 1 && share < .28) { b.stage++; b.act = 'roar'; b.t = 0; b.n = 0; b.stun = 0; b.hide = false; b.chain = 0; kit.heat(1); kit.banner(b.stage === 1 ? 'SAGITTARIUS IS ANGRY' : 'THE SKY IS BURNING', b.stage === 1 ? 'New attacks!' : 'Stay inside the ring!'); kit.sound('voice', ['n', 2]); }
+    if (b.stage === 0 && share < .6 || b.stage === 1 && share < .28) { b.stage++; b.act = 'roar'; b.t = 0; b.n = 0; b.stun = 0; b.hide = false; b.chain = 0; kit.heat(1); kit.banner(b.stage === 1 ? (prof.name || 'SAGITTARIUS') + ' IS ANGRY' : 'THE SKY IS BURNING', b.stage === 1 ? 'New attacks!' : 'Stay inside the ring!'); kit.sound('voice', ['n', 2]); }
     if (b.stage === 2) { b.ring = Math.max(10.4, (b.ring || 17) - dt * 1.4); if (Math.hypot(m.x - T.x, m.z - T.z) > b.ring && m.safe <= 0) kit.wound(pain.ring, { x: m.x * 2 - T.x, z: m.z * 2 - T.z }, { noGuard: true, c: pink }); }
     if (b.stun > 0) { b.hide = false; b.stun -= dt; b.sad = ease(b.sad || 0, 1, 8, dt); b.pace = ease(b.pace, 0, 8, dt); b.draw = b.up = b.rear = 0; if (rnd() < dt * 14) { const a = kit.now * 5 + rnd(); kit.flare(b.x + Math.cos(a), b.y + 6.4, b.z + Math.sin(a), .4, gold, .3); } if (b.stun <= 0) { b.act = 'idle'; b.cool = .25; } return place(b, T); } b.sad = ease(b.sad || 0, 0, 6, dt);
 

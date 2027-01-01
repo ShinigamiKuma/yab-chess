@@ -10,6 +10,8 @@ const Arts = kit => {
   const along = (a, b, wide) => kit.foes.filter(f => { if (f.dead || f.hide || f.act === 'rise') return false; const dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz || 1, k = Math.max(0, Math.min(1, ((f.x - a.x) * dx + (f.z - a.z) * dz) / l)); return Math.hypot(f.x - a.x - dx * k, f.z - a.z - dz * k) < wide + f.r; });
   const cutAll = (list, dmg, o) => { for (const f of list) kit.harm(f, dmg, { art: true, ...o }); return list.length; };
   const slash = (o) => kit.add({ kind: 'slash', y: 1, roll: 0, from: -1.8, to: 1.9, r: 3, c: gold, life: .3, ...o });
+  // The target comes apart into two halves that slide away, in red. Made of copies of the body, not a cut model.
+  const split = (f, m) => { if (!f.pose) return; const rx = Math.cos(m.yaw), rz = -Math.sin(m.yaw); for (let i = 1; i <= 6; i++) for (const side of [-1, 1]) kit.add({ kind: 'ghost', b: { ...f, pose: f.pose.slice(), white: 0, cape: false, x: f.x + side * rx * i * .2, z: f.z + side * rz * i * .2 }, life: .9, wait: i * .03, c: [1.4, .25, .25, .8] }); line({ x: f.x - rx * 2.5, y: f.y + 1, z: f.z - rz * 2.5 }, { x: f.x + rx * 2.5, y: f.y + 1, z: f.z + rz * 2.5 }, .25, red, .35); };
   const dive = (m, a, b, k) => { m.x = a.x + (b.x - a.x) * k; m.z = a.z + (b.z - a.z) * k; kit.solid(m); };
 
   const book = {
@@ -61,6 +63,20 @@ const Arts = kit => {
       if (at(0)) { m.safe = 1.35; s.home = { x: m.x, z: m.z }; kit.wash([.1, .16, .5], .5); kit.sound('power'); }
       for (let i = 0; i < 8; i++) if (at(.12 + i * .11)) { const list = near(s.home, 9); if (!list.length) break; const f = list[i % list.length], a = i * 2.4 + rnd(), from = { x: m.x, z: m.z, y: m.y + 1 }; ghost(m, volt, .4); m.x = f.x + Math.cos(a) * (f.r + 1.2); m.z = f.z + Math.sin(a) * (f.r + 1.2); kit.solid(m); m.yaw = Math.atan2(f.x - m.x, f.z - m.z); line(from, { x: m.x, z: m.z, y: m.y + 1 }, .5, volt, .45); line(from, { x: m.x, z: m.z, y: m.y + 1 }, .16, white, .5); slash({ on: m, yaw: m.yaw, roll: rnd() * 3, r: 2.6, c: i % 2 ? volt : ice }); cutAll([f], 21, { c: volt }); kit.wash([.1, .16, .5], .5); }
       if (at(1.05)) { for (const f of near(s.home, 9)) { kit.bolt(f.x, f.z); cutAll([f], 40, { heavy: true, c: volt, lift: 7 }); kit.burst(f.x, f.y + 1, f.z, 1.4, volt); } }
+    } },
+    steak: { time: 2.5, next: 2.3, poses: [[0, F.lunge0], [.08, F.cut1, 1], [.2, F.lunge1, 1], [.5, F.slam, 1], [.9, F.wind1], [1.1, F.cut2, 1], [1.9, F.cut2], [2.5, F.stand]], run(s, m, at, t) {
+      if (at(0)) { m.safe = 1.2; s.t = near(front(m, 5), 6)[0] || near(m, 8)[0] || null; kit.sound('power'); }
+      const hit = n => { if (n && !s.hit) { s.hit = 1; kit.spend('steak'); kit.seeRed(8); kit.discover(); kit.say('SEEING RED', m.x, m.y + 2.7, m.z, '#ff5a5a', 1.4); } };
+      if (at(.08)) { slash({ on: m, yaw: m.yaw + .7, roll: 0, r: 2.6, c: red }); slash({ on: m, yaw: m.yaw - .7, roll: 0, r: 2.6, c: red }); hit(cutAll(near(front(m, 2), 3.2), 34, { c: red })); }
+      if (at(.2) && s.t) { dive(m, { x: m.x, z: m.z }, s.t, .7); hit(cutAll(near(m, 2.5), 30, { c: red })); }
+      if (at(.5)) { hit(cutAll(near(m, 4), 60, { heavy: true, c: gold, lift: 9, from: m })); m.air = true; m.vy = 9; kit.jolt(.8, .1); }
+      if (at(.9)) { m.air = true; m.flip = .6; m.vy = Math.max(m.vy, 8); }
+      if (at(1.1) && s.t) { s.pin = { x: s.t.x, z: s.t.z }; s.t.stun = 1.6; kit.add({ kind: 'beam', a: [m.x, m.y + 1.5, m.z], b: [s.t.x, s.t.y + 1, s.t.z], w: .5, c: red, life: .3 }); kit.add({ kind: 'beam', a: [m.x + .6, m.y + 1.5, m.z], b: [s.t.x - .6, s.t.y + 1, s.t.z], w: .5, c: white, life: .3 }); kit.sound('roll'); }
+      if (at(1.4)) { kit.slow(.06, 1.1); kit.wash([0, 0, 0], .85); kit.zoom(1.25); kit.sound('guard'); }
+      if (at(1.6)) { slash({ on: m, yaw: m.yaw, roll: 0, r: 4, c: red, life: .6 }); kit.ring(m.x, m.y + 1, m.z, 4, red, .5); }
+      if (at(1.9)) { const list = s.t && !s.t.dead ? [s.t] : []; hit(cutAll(list, 240, { heavy: true, c: red, lift: 4, from: m })); if (s.t && (s.t.dead || s.t.gone || s.t.hp <= 0)) split(s.t, m); kit.impact(1); kit.jolt(2, .2); kit.zoom(1.2); if (list[0]) kit.burst(list[0].x, list[0].y + 1, list[0].z, 2.4, red); }
+      if (at(2) && s.hit && s.pin) { kit.strand(s.pin.x, s.pin.z); for (const dx of [-.5, .5]) kit.add({ kind: 'beam', a: [s.pin.x + dx, kit.ground(s.pin.x, s.pin.z), s.pin.z], b: [s.pin.x + dx, kit.ground(s.pin.x, s.pin.z) + 2.4, s.pin.z], w: .3, c: red, life: 10 }); }
+      if (at(2.05) && !s.hit) kit.rest('steak', 10);
     } },
     decree: { time: 1.35, next: 1.15, poses: [[0, F.stand], [.2, F.win], [.6, F.win], [.7, F.roar, 1], [1.35, F.roar]], run(s, m, at, t) {
       if (at(0)) { m.safe = 1.2; kit.sound('versus'); kit.wash([.45, .25, .05], .45); } if (t < .62 && rnd() < .8) { const a = rnd() * TAU, r = 5; line({ x: m.x + Math.cos(a) * r, y: m.y + rnd() * 3, z: m.z + Math.sin(a) * r }, { x: m.x, y: m.y + 1.2, z: m.z }, .1, gold, .2); kit.press(m.x, m.z, 6, -.7, .1); }

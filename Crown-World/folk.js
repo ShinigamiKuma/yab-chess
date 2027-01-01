@@ -33,7 +33,18 @@ const Folk = (() => {
     bishop: { coat: '#4b2f7d', trim: '#d9a83e', cloth: '#6a3fa8', legs: '#33205a', boot: '#1d1238', glove: '#8a62d0' },
     rook: { coat: '#5b6a86', trim: '#ff8a3c', cloth: '#3a4560', legs: '#434f69', boot: '#262d40', glove: '#7a8aa8' },
     star: { coat: '#4a3aa8', trim: '#ffc44a', cloth: '#7a4fe0', legs: '#5a86e8', boot: '#e8b04a', glove: '#8fd0ff' },
-    bull: { coat: '#7a2b22', trim: '#e8b04a', cloth: '#46120f', legs: '#55606f', boot: '#262d40', glove: '#a5553a' }
+    bull: { coat: '#7a2b22', trim: '#e8b04a', cloth: '#46120f', legs: '#55606f', boot: '#262d40', glove: '#a5553a' },
+    // The other star signs on the road. Each one has its own colours and builds on the same shapes.
+    aries: { coat: '#c8553a', trim: '#ffe08a', cloth: '#7a2a1c', legs: '#5b3a2a', boot: '#2a1a14', glove: '#e8a070' },
+    gemini: { coat: '#3a9e8f', trim: '#ffe9a8', cloth: '#1f5f66', legs: '#24404a', boot: '#142a30', glove: '#8fe0cf' },
+    cancer: { coat: '#5f7fb8', trim: '#cfe4ff', cloth: '#34507e', legs: '#2c3e63', boot: '#182238', glove: '#a9c9f0' },
+    leo: { coat: '#d9922a', trim: '#fff0a0', cloth: '#8a4a12', legs: '#6b3a14', boot: '#3a1e0a', glove: '#ffc766' },
+    virgo: { coat: '#6ab04c', trim: '#f4f7c0', cloth: '#3a6b2a', legs: '#2f4f24', boot: '#1a2e14', glove: '#a8dc88' },
+    libra: { coat: '#d65e9a', trim: '#ffd6ec', cloth: '#7a2c56', legs: '#4a2440', boot: '#260f22', glove: '#f59ac8' },
+    scorpio: { coat: '#8a1f2e', trim: '#ff7a5a', cloth: '#4a0f18', legs: '#3a1418', boot: '#1d0709', glove: '#c0404c' },
+    capricorn: { coat: '#4d5a3a', trim: '#c9b27a', cloth: '#2e3a24', legs: '#3d4a33', boot: '#1e2616', glove: '#9aa57a' },
+    aquarius: { coat: '#2f8fc9', trim: '#b8f0ff', cloth: '#1a5a86', legs: '#1f4a6b', boot: '#0f2738', glove: '#8fe0ff' },
+    pisces: { coat: '#7b6fd6', trim: '#d8ccff', cloth: '#4a3f9a', legs: '#3a3370', boot: '#1e1a44', glove: '#b6a8ff' }
   };
   function outfit(name, l, { w = 9, bulk = 0 } = {}) {
     block(name + '-chest', w + bulk, 9 + (bulk >> 1), 6 + (bulk >> 1), (x, y, z) => { const mid = Math.abs(x - (w + bulk - 1) / 2), front = z >= 5 + (bulk >> 1) - 1; if (y === 0 || y === 1) return y ? l.trim : l.cloth; if (y > 6 && mid > (w + bulk) / 2 - 2) return l.trim; if (front && mid < 1) return y > 3 ? l.trim : l.cloth; if (front && y === 4) return l.cloth; return l.coat; });

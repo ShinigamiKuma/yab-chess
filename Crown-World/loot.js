@@ -8,6 +8,7 @@ const Loot = (() => {
     splinter: { name: 'Splinter Sword', slot: 'weapon', tier: 'common', stats: { attack: 6 }, blade: ['#5b3a22', '#9c6b3f', '#d9a86a'], about: 'Was a chair leg this morning.', art: '.........oo.|........okko|.......okko.|......okko..|.....okko...|.oo.okko....|.obokko.....|..obbo......|.obobbo.....|obo..oo.....|oo..........' },
     fork: { name: 'Royal Fork', slot: 'weapon', tier: 'uncommon', needs: { might: 8 }, stats: { attack: 12, crit: 5 }, blade: ['#8a5a1c', '#ffce5a', '#fff3c0'], about: 'Attacks two things at once. Also good for pasta.', art: '..os.os.os..|..os.os.os..|..os.os.os..|..osssssss..|...ogggggo..|....ogggo...|.....ogo....|.....ogo....|.....ogo....|.....oro....|.....oro....' },
     checkblade: { name: 'Checkmate Blade', slot: 'weapon', tier: 'epic', needs: { might: 12, hand: 8 }, stats: { attack: 20, crit: 12 }, blade: ['#3a2ba0', '#7de8ff', '#ffffff'], about: 'Ends arguments.', art: '..........oo|.........ocw|........ocwo|.......ocwo.|......ocwo..|.oo..ocwo...|.ogoocwo....|..ogcwo.....|..oggo......|.opogo......|opo.oo......|oo..........' },
+    stubborn: { name: 'Stubborn & Sorry', slot: 'weapon', tier: 'perfect', legend: 'stubborn', stats: { attack: 22, crit: 10 }, blade: ['#5a1010', '#ff3b3b', '#ffd0d0'], about: 'Two swords. Fills both hands. Its hidden third sword is Last Red Thing.' },
     moonfang: { name: 'Moonfang', slot: 'second', tier: 'relic', from: 'archer', needs: { hand: 12 }, stats: { attack: 14, crit: 8 }, power: 'twin', about: 'A second sword. Few hands are quick enough to hold two.', art: '..........oo|.........oco|........occo|.......occo.|......occo..|.oo..occo...|.opoocco....|..opco......|..oppo......|.oboppo.....|obo.oo......|oo..........' },
     padding: { name: 'Pawn Padding', slot: 'armor', tier: 'common', stats: { defense: 14 }, about: 'Two pillows and a lot of hope.', art: '.oo......oo.|obbo....obbo|obkbooooobko|obkkbbbbkkbo|.obkkbbkkbo.|..obkkkkbo..|..obbkkbbo..|..obkkkkbo..|..obbkkbbo..|..obkkkkbo..|...oooooo...' },
     plate: { name: 'Rook Plate', slot: 'armor', tier: 'uncommon', needs: { might: 10 }, stats: { defense: 30, health: 20 }, about: 'Built like a castle. Because it was one.', art: 'oo.oo..oo.oo|osoosoosooso|osssswwsssso|osuuswwsuuso|.osssswssso.|..osswwsso..|..osuuuuso..|..osswwsso..|..osssssso..|..osuuuuso..|...oooooo...' },
@@ -110,6 +111,8 @@ const Loot = (() => {
     if (!hero.own[id]) return;
     const on = Object.keys(hero.worn).find(place => hero.worn[place] === id);
     if (on) hero.worn[on] = '';
+    if (items[id].legend) hero.worn.second = '';
+    if (slot === 'second' && items[hero.worn.weapon]?.legend) hero.worn.weapon = '';
     else if (slot !== 'card') hero.worn[slot] = id;
     else if (!hero.worn.card1) hero.worn.card1 = id;
     else if (!hero.worn.card2) hero.worn.card2 = id;
