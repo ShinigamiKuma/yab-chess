@@ -87,6 +87,7 @@ The two browsers connect directly to each other. The free public PeerJS service 
 | `online.js` | Connects two browsers for online play |
 | `Crown-World` | The 3D world, in a folder of its own |
 | `story.js`, `vault.js`, `backup.js` | The Story button, players with passwords, and save files |
+| `fullscreen.js` | The Full screen button (top right). Works in Firefox and Chrome on desktop and Android. Hidden on iPhone, where Add to Home Screen is the way |
 | `sculpt.js` | The Deluxe 3D pieces |
 | `fight.js`, `fighters.js` | The capture fights: the race, and the drawing |
 | `quest.js`, `loot.js` | Crown Quest: the map, gear and action stages, and all of its numbers |
