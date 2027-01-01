@@ -6,7 +6,7 @@ const Backup = (() => {
   const asked = () => { try { return Number(localStorage.getItem(key())) || 0; } catch { return 0; } };
   // Rivals beaten, bosses of Crown Quest and ranks of the 3D story. When this grows, there is something new to lose.
   const wins = () => (progress.beaten || 0) + (progress.quest?.bosses || 0) + (progress.world?.top || 0);
-  const worth = () => wins() > 0 || Coins.have() >= 1100 || (progress.world?.hero?.level || 1) > 2;
+  const worth = () => wins() > 0 || Coins.have() - (progress.once?.coins3000 ? 3000 : 0) >= 1100 || (progress.world?.hero?.level || 1) > 2;
   // Why to ask now, or '' for no reason. No page access, so a test can call it.
   function reason({ player, file, big, last, now }) {
     if (now - last < DAY && !(big > last)) return '';

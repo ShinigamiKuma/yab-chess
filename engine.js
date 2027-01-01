@@ -413,9 +413,22 @@ function buildEngine() {
   }
 
   // An opponent's choice. `taste` bends a sound search toward a personality.
+  // A named plan (Taurus: rooks on open files) breaks ties among moves that are nearly as sound as the best.
+  // It never sees a move worse than 60 centipawns below the best, so it cannot override a mate or a loss.
+  function planBonus(state, move, plan) {
+    if (plan !== 'taurus' || state.board[move.from].toLowerCase() !== 'r') return 0;
+    const file = move.to % 8;
+    if (file === move.from % 8) return 0;
+    const own = state.side === 'w' ? 'P' : 'p', enemy = state.side === 'w' ? 'p' : 'P';
+    let mine = 0, theirs = 0;
+    for (let row = 0; row < 8; row++) { const piece = state.board[row * 8 + file]; if (piece === own) mine++; else if (piece === enemy) theirs++; }
+    if (mine) return 0;
+    return theirs ? 15 : 30;
+  }
+
   function choose(state, brain, random = Math.random) {
-    const { depth = 3, time = 700, noise = 0, slip = 0, taste = {}, past = [] } = brain;
-    if (!noise && !slip && !Object.keys(taste).length) return best(state, { depth, time, past });
+    const { depth = 3, time = 700, noise = 0, slip = 0, taste = {}, past = [], plan = '' } = brain;
+    if (!noise && !slip && !Object.keys(taste).length && !plan) return best(state, { depth, time, past });
     const list = rank(state, { depth, time, past });
     if (!list.length) return null;
     const top = list[0];
@@ -439,7 +452,7 @@ function buildEngine() {
         bonus += (taste.hunt || 0) * (7 - Math.max(Math.abs((to & 7) - (king & 7)), Math.abs((to >> 4) - (king >> 4)))) / 7;
         unmake();
       }
-      const value = move.score + bonus;
+      const value = move.score + bonus + (move.score >= top.score - 60 ? planBonus(state, move, plan) : 0);
       if (value > high) { high = value; pick = move; }
     }
     return pick;

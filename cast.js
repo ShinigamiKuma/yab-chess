@@ -30,7 +30,12 @@ const cast = [
     hurt: ['Accounted for.', 'Eleven seconds early.', 'As planned.'], hit: ['Your time is up.', 'Tick.', 'Inevitable.'], check: ['It is later than you think.'], checked: ['Impossible timing.', 'Hm. A gear slipped.'] },
   { id: 'house', name: 'THE HOUSE', title: 'It built this arcade. It never loses', arena: 'void', boss: true, brain: { depth: 14, time: 1900 },
     intro: 'EVERY COIN YOU EVER DROPPED LED HERE.', win: 'INSERT COIN TO CONTINUE BEING WRONG.', lose: 'NO. NO. I MAKE THE RULES. I MAKE THE R',
-    hurt: ['THAT WAS BAIT.', 'I ALLOWED THAT.', 'GLITCH. ONLY A GLITCH.'], hit: ['THE HOUSE COLLECTS.', 'THANK YOU FOR PLAYING.', 'NO REFUNDS.'], check: ['GAME OVER IS A PLACE. YOU ARE NEAR IT.'], checked: ['TILT. TILT.', 'WHO GAVE YOU THAT MOVE?'] }
+    hurt: ['THAT WAS BAIT.', 'I ALLOWED THAT.', 'GLITCH. ONLY A GLITCH.'], hit: ['THE HOUSE COLLECTS.', 'THANK YOU FOR PLAYING.', 'NO REFUNDS.'], check: ['GAME OVER IS A PLACE. YOU ARE NEAR IT.'], checked: ['TILT. TILT.', 'WHO GAVE YOU THAT MOVE?'] },
+  // The gate king. Locked in Crown Run until the other eleven star signs are cleared (see `gateOpen` in game.js).
+  // Plan: rooks on open files, so he takes the file and then the squares in front of your king. Play-tested only with the synthetic gate.
+  { id: 'taurus', name: 'TAURUS', title: 'The gate king. Beat the other eleven signs first', arena: 'clock', boss: true, gate: 'legends', brain: { depth: 4, time: 1400, noise: 8, slip: .02, plan: 'taurus' },
+    intro: 'Patience is a move too. Show me your plan.', win: 'The gate holds. Good preparation.', lose: 'Come back when you have all twelve.',
+    hurt: ['A well-timed break.', 'Noted, and respected.', 'Again, then.'], hit: ['The file is mine.', 'Closed gate.', 'Held.'], check: ['Your king is in the open.'], checked: ['Correct.', 'Hm. Fair.'] }
 ];
 const sparring = [
   { id: '1', name: 'ROOKIE', title: 'Makes honest mistakes', brain: { depth: 2, noise: 110, slip: .2 }, level: 1 },
@@ -51,7 +56,8 @@ const faces = {
   tick(r, m) { r('#4f6a72', 2, 25, 13, 7); r('#a24f34', 17, 25, 13, 7); for (const [x, c, d] of [[2, '#e6b45a', '#8a5a22'], [17, '#c9d2d8', '#5f6b74']]) { r(d, x, 9, 13, 16); r(c, x + 1, 10, 11, 14); r('#fff8e0', x + 2, 12, 9, 9); r('#1d1526', x + 4, 14, 1, 3); r('#1d1526', x + 8, 14, 1, 3); r(d, x + 5, 6, 3, 3); r('#1d1526', x + 4, 19 - (x > 9), 5, 1); } r('#1d1526', 20, 13, 3, 1); r('#ffce75', 13, 28, 6, 2); },
   brass(r, m) { r('#5c2a4f', 3, 24, 26, 8); r('#e8bd62', 11, 23, 10, 3); r('#f0d0b0', 10, 9, 12, 15); r('#7a2f3f', 7, 5, 18, 6); m('#7a2f3f', 6, 8, 4, 12); r('#e8bd62', 9, 3, 14, 3); m('#e8bd62', 9, 0, 2, 4); r('#e8bd62', 15, 0, 2, 4); r('#ff4b5f', 15, 4, 2, 1); m('#1d1526', 11, 14, 4, 1); m('#3f8a6a', 12, 16, 2, 2); r('#e8bd62', 17, 14, 6, 1); r('#e8bd62', 17, 14, 1, 5); r('#e8bd62', 22, 14, 1, 5); r('#e8bd62', 17, 19, 6, 1); r('#b02a48', 14, 21, 4, 1); r('#5c2430', 19, 21, 1, 1); },
   father(r, m) { r('#171419', 2, 24, 28, 8); r('#e6dfd0', 13, 24, 6, 8); r('#8a1f2b', 14, 25, 4, 3); r('#171419', 7, 1, 18, 6); r('#a2683a', 7, 6, 18, 2); r('#171419', 4, 8, 24, 2); r('#d9a54a', 8, 10, 16, 15); r('#fff4d6', 10, 11, 12, 12); for (const [x, y] of [[15, 11], [21, 16], [15, 22], [10, 16]]) r('#8a5a22', x, y, 2, 1); m('#1d1526', 12, 15, 2, 2); r('#1d1526', 15, 14, 1, 4); r('#1d1526', 16, 17, 3, 1); r('#5a3a1c', 12, 19, 8, 2); m('#5a3a1c', 11, 20, 2, 2); },
-  house(r, m) { r('#2a0f38', 3, 2, 26, 30); r('#5b1a63', 1, 0, 30, 6); r('#ffce5a', 5, 2, 22, 2); r('#0c0518', 5, 8, 22, 16); m('#ff2d78', 7, 11, 6, 2); m('#ff2d78', 8, 13, 5, 2); m('#fff', 11, 12, 1, 2); r('#ff2d78', 9, 20, 14, 1); for (let i = 0; i < 7; i++) r('#ff2d78', 9 + i * 2, 21 - i % 2 * 2, 1, 1); r('#5b1a63', 3, 25, 26, 4); r('#ff4b5f', 7, 26, 3, 2); r('#4ffbe0', 12, 26, 3, 2); r('#ffd34d', 17, 26, 3, 2); r('#17081f', 23, 25, 2, 3); }
+  house(r, m) { r('#2a0f38', 3, 2, 26, 30); r('#5b1a63', 1, 0, 30, 6); r('#ffce5a', 5, 2, 22, 2); r('#0c0518', 5, 8, 22, 16); m('#ff2d78', 7, 11, 6, 2); m('#ff2d78', 8, 13, 5, 2); m('#fff', 11, 12, 1, 2); r('#ff2d78', 9, 20, 14, 1); for (let i = 0; i < 7; i++) r('#ff2d78', 9 + i * 2, 21 - i % 2 * 2, 1, 1); r('#5b1a63', 3, 25, 26, 4); r('#ff4b5f', 7, 26, 3, 2); r('#4ffbe0', 12, 26, 3, 2); r('#ffd34d', 17, 26, 3, 2); r('#17081f', 23, 25, 2, 3); },
+  taurus(r, m) { r('#2a1c14', 2, 25, 28, 7); r('#7a2b22', 7, 8, 18, 18); m('#e8b04a', 4, 2, 3, 7); r('#e8b04a', 8, 4, 16, 3); for (let i = 0; i < 4; i++) r('#e8b04a', 9 + i * 4, 1, 2, 3); m('#fff6c0', 9, 14, 4, 3); m('#1d1526', 11, 15, 2, 2); r('#55606f', 12, 21, 8, 2); r('#ffce5a', 14, 22, 4, 1); }
 };
 function drawFace(canvas, id, backdrop = '#241a33') {
   if (id === 'you') id = myFace();

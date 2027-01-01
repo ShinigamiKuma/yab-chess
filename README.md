@@ -1,6 +1,12 @@
 # YAB Chess: Crown Run
 
-Open [index.html](index.html) in Edge or another modern browser. It runs offline with no install, except for online play. This is a test version: expect some bugs.
+Open [index.html](index.html) in Edge or another modern browser. It runs offline with no install, except for online play. On the website, **Download** on the main menu gets you a copy. This is a test version: expect some bugs.
+
+Contact: YAB Collective, contact_YABCollective@proton.me
+
+## Thanks
+
+To the makers of [pixelfx](https://github.com/patch-gg/pixelfx), Patch, Hugo Duprez and rehan-remade, whose pixel effects inspired ours.
 
 ## Modes
 

@@ -37,6 +37,7 @@ const Story = (() => {
       if (Number.isInteger(data.gain)) progress.coins = Coins.clean(Coins.have() + data.gain);
       save(); tell({ do: 'kept', ok: stored() });
     } else if (data.do === 'leave') close();
+    else if (data.do === 'file') Vault.backup(); // The save dialog, opened from the pause menu.
   });
   function load() {
     turn++; ready = false; frame?.remove(); $('story-back').hidden = false;

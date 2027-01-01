@@ -370,6 +370,9 @@ body:not([data-input="keys"]) .room.spells .acts button:has(> .sym) { display: f
 #brain .picks kbd { position: static; font-size: 14px; }
 /* The save file reminder */
 #backup p { margin: 12px 0 16px; line-height: 1.45; } #backup .big { text-align: center; } #backup-no { margin-top: 10px; }
+#crest p { margin: 12px 0; line-height: 1.45; } #crest .mail { color: var(--accent); font-weight: bold; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; } #crest .big { display: block; box-sizing: border-box; width: 100%; margin-top: 10px; text-align: center; text-decoration: none; }
+#go-download { padding-block: 0; padding-right: 4px; row-gap: 0; line-height: 1.15; } #go-download small { font-size: 11px; line-height: 1.15; margin: 0; }
+#download p, #download ol { margin: 10px 0; line-height: 1.45; } #download ol { padding-left: 24px; } #download [hidden], .give[hidden] { display: none !important; } article.give .big { text-align: center; text-decoration: none; } #download .big { display: block; box-sizing: border-box; width: 100%; margin-top: 10px; text-align: center; text-decoration: none; }
 
 /* Windows with their Done button always in reach, and the help window. */
 #help-open { position: fixed; right: 72px; top: 12px; width: 46px; height: 46px; font-size: 20px; }

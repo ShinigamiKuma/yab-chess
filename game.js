@@ -12,7 +12,7 @@ arenas.dojo.accent = '#ffb45e';
 
 // --- Saved progress ---
 const store = 'yab-movement-room'; // Its own save, so the real game's progress is never touched.
-const blank = () => ({ coins: 1000, beaten: 0, best: {}, stars: {}, prizes: {}, brain: {}, skin: 'classic', settings: { music: true, effects: true, dots: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, scan: false, flat: false, fine: false, fights: 'all', taunts: true }, match: null });
+const blank = () => ({ coins: 1000, beaten: 0, best: {}, stars: {}, prizes: {}, legends: {}, brain: {}, skin: 'classic', settings: { music: true, effects: true, dots: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, scan: false, flat: false, fine: false, fights: 'all', taunts: true }, match: null });
 const progress = blank();
 try {
   const saved = JSON.parse(localStorage.getItem(store) || localStorage.getItem('yab-chess-ultimate') || '{}');
@@ -22,6 +22,9 @@ try {
 if (!People.valid(progress.look)) progress.look = People.roll();
 if (Names.clean(progress.name).length < 2) progress.name = Names.random();
 progress.shop = Shop.load(progress.shop);
+// One 3,000-coin gift with this version, once per player. The flag is saved with the player, so it never repeats.
+function gift2027() { progress.once ||= {}; if (progress.once.coins3000) return; progress.once.coins3000 = 1; progress.coins = (progress.coins || 0) + 3000; save(); }
+gift2027();
 let nameKey = null;
 // The four real portraits belong to the people with reserved names.
 const myFace = () => nameKey && family[progress.me] ? 'f' + progress.me : progress.look;
@@ -32,8 +35,8 @@ function adopt(data) {
   const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value), fresh = blank();
   for (const key of Object.keys(progress)) delete progress[key];
   Object.assign(progress, fresh, data, { settings: { ...fresh.settings, ...(isObject(data.settings) ? data.settings : {}) } });
-  progress.coins = Coins.clean(progress.coins); progress.shop = Shop.load(progress.shop);
-  for (const key of ['best', 'stars', 'prizes', 'brain']) if (!isObject(progress[key])) progress[key] = {};
+  progress.coins = Coins.clean(progress.coins); progress.shop = Shop.load(progress.shop); gift2027();
+  for (const key of ['best', 'stars', 'prizes', 'legends', 'brain']) if (!isObject(progress[key])) progress[key] = {};
   progress.beaten = Number.isInteger(progress.beaten) ? Math.min(cast.length, Math.max(0, progress.beaten)) : 0;
   if (!isObject(progress.match) || !Array.isArray(progress.match.moves)) progress.match = null;
   if (!Object.hasOwn(skins, progress.skin)) progress.skin = 'classic';
@@ -315,7 +318,8 @@ function plannedFight(before, move, event) {
 }
 // The same moves always give the same combo, so both online players see one row.
 const seedFrom = text => [...text].reduce((sum, letter) => Math.imul(sum ^ letter.charCodeAt(0), 16777619) >>> 0, 2166136261);
-function rivalSkill() { const index = cast.indexOf(match.foe); return index < 0 ? [0, .15, .5, .9][match.foe?.level] ?? .3 : index / (cast.length - 1); }
+// The ten rivals keep their old scale (0 to 1 at House). Taurus, past the top, counts as 1.
+function rivalSkill() { const index = cast.indexOf(match.foe); return index < 0 ? [0, .15, .5, .9][match.foe?.level] ?? .3 : Math.min(1, index / 9); }
 // Combos start short and grow. Tougher opponents and bosses ask for more, and so does a long match between two people.
 function comboSize(piece) {
   const base = { p: 3, n: 4, b: 4, r: 4, q: 5 }[piece] || 4;
@@ -611,7 +615,7 @@ function paintTitle() {
   const saved = progress.match, stars = Object.values(progress.stars).reduce((sum, count) => sum + count, 0);
   $('go-continue').hidden = !saved; $('player-coins').textContent = Coins.have().toLocaleString('en-US') + ' coins';
   if (saved) $('continue-note').textContent = (saved.mode === 'local' ? 'Two players' : 'vs ' + findFoe(saved).name) + ', move ' + (Math.floor(saved.moves.length / 2) + 1);
-  $('run-note').textContent = progress.beaten >= cast.length ? 'Complete. The crown is yours' : 'Next: ' + cast[progress.beaten].name;
+  $('run-note').textContent = progress.beaten >= cast.length ? 'Complete. The crown is yours' : gateOpen(cast[progress.beaten]) ? 'Next: ' + cast[progress.beaten].name : 'Locked: ' + cast[progress.beaten].name + ' waits at the gate';
   $('story-note').textContent = progress.world?.hero?.level ? 'Hero level ' + progress.world.hero.level : 'Beat the star signs';
   $('go-save').textContent = Vault.player ? 'My save' : 'Save my game';
   $('keep-note').textContent = Vault.player ? 'Signed in as ' + Vault.player + '. Everything saves by itself on this device.' : 'You are a guest. Make a username and password to keep your name, coins and progress.'; $('player-save').firstChild.textContent = Vault.player ? 'Save file, password, sign out' : 'Save my game';
@@ -628,10 +632,19 @@ function title() {
 }
 function findFoe(saved) { return cast.find(foe => foe.id === saved.foe) || sparring.find(foe => foe.id === saved.foe) || cast[0]; }
 
+// Taurus waits at the gate until the other eleven star signs are cleared. Each clear is kept in progress.legends.
+function legendsCleared() { const ids = ['aries', 'gemini', 'cancer', 'leo', 'virgo', 'libra', 'scorpio', 'sagittarius', 'capricorn', 'aquarius', 'pisces']; return ids.filter(id => progress.legends?.[id]).length; }
+function gateOpen(foe) { return !foe?.gate || legendsCleared() >= 11; }
+function gateHint() { return 'Gate closed. Clear the other eleven star signs: ' + legendsCleared() + ' of 11'; }
+
 const prizes = { pip: 'bean', granny: 'sandals', kuro: 'fork', dj: 'forkcard', vexa: 'charge', exe: 'plate', tick: 'ember', brass: 'cloak', father: 'gallop', house: 'crown' };
 function winPrize(foe) {
   const id = prizes[foe.id]; if (!id || progress.prizes[foe.id]) return null;
-  progress.prizes[foe.id] = 1; const got = Loot.take(Quest.hero, id), spare = got.spare ? Shop.spare(id) : 0; Quest.keep();
+  progress.prizes[foe.id] = 1; return giveItem(id);
+}
+// One item for Crown Quest and the 3D hero. A copy too many becomes coins.
+function giveItem(id) {
+  const got = Loot.take(Quest.hero, id), spare = got.spare ? Shop.spare(id) : 0; Quest.keep();
   const world = progress.world ||= {}; world.hero ||= { level: 1, xp: 0, own: {} }; world.hero.own ||= {}; world.hero.own[id] = Math.min(Loot.top(id), (world.hero.own[id] || 0) + 1);
   if (spare) Coins.pay(spare); else save(); return { id, spare };
 }
@@ -643,11 +656,11 @@ function showPrize(coins, prize) {
 function openRun() {
   $('tower').replaceChildren(...cast.map((foe, i) => {
     const row = document.createElement('li'), button = document.createElement('button'), face = document.createElement('canvas'), text = document.createElement('span'), grade = document.createElement('em');
-    const locked = i > progress.beaten, best = progress.best[foe.id];
+    const locked = i > progress.beaten || !gateOpen(foe), best = progress.best[foe.id];
     face.className = 'face'; drawFace(face, foe.id, arenas[foe.arena].wall);
     button.className = 'rung' + (locked ? ' locked' : i === progress.beaten ? ' next' : '') + (foe.boss ? ' boss' : '');
     button.disabled = locked;
-    text.append(Object.assign(document.createElement('b'), { textContent: locked ? '???' : foe.name }), Object.assign(document.createElement('small'), { textContent: locked ? foe.boss ? 'Boss. Locked' : 'Locked' : foe.title }));
+    text.append(Object.assign(document.createElement('b'), { textContent: locked ? '???' : foe.name }), Object.assign(document.createElement('small'), { textContent: locked ? foe.gate && i <= progress.beaten ? gateHint() : foe.boss ? 'Boss. Locked' : 'Locked' : foe.title }));
     grade.textContent = best ? best.grade : locked ? '' : 'FIGHT'; grade.className = best ? 'grade ' + best.grade : '';
     if (best) text.lastChild.textContent += ' · Best ' + best.score.toLocaleString('en-US');
     if (!locked && prizes[foe.id] && !progress.prizes[foe.id]) text.lastChild.textContent += '. First win: ' + Loot.items[prizes[foe.id]].name;
@@ -857,8 +870,9 @@ function nameSides() {
   Scene.setNames(names); Fighters.setNames(names);
   Fighters.setRing(mode === 'trial' || !foe ? null : { [me]: myFace(), [Chess.other(me)]: People.valid(foe.id) || /^f\d$/.test(foe.id) ? foe.id : '' });
 }
-const signWords = { kuro: 'KURO', dj: 'DJ Z', exe: 'EXE', tick: 'TICK', brass: 'BRASS', father: 'CLOCK', house: 'HOUSE' };
+const signWords = { kuro: 'KURO', dj: 'DJ Z', exe: 'EXE', tick: 'TICK', brass: 'BRASS', father: 'CLOCK', house: 'HOUSE', taurus: 'TAURUS' };
 async function begin(plan, resume = null) {
+  if (plan.mode === 'run' && !gateOpen(plan.foe)) return;
   if (!resume && plan.mode !== 'trial' && progress.match && !plan.again && !await ask('You have a saved match. Start a new one and lose it?')) return;
   demoId++; matchId++;
   Fight.stop(); Taunts.close();
@@ -973,10 +987,11 @@ function showResult(winner, won, local) {
         if (index === progress.beaten) {
           progress.beaten++;
           const gained = openSkins(), next = cast[progress.beaten];
-          $('result-unlock').textContent = gained.length > had ? 'New piece set: ' + skins[gained.at(-1)].name + '. Find it in Settings.' : next ? next.name + ' steps out of the crowd.' : '';
+          $('result-unlock').textContent = gained.length > had ? 'New piece set: ' + skins[gained.at(-1)].name + '. Find it in Settings.' : next && gateOpen(next) ? next.name + ' steps out of the crowd.' : next ? 'Taurus waits behind the gate. Clear the other eleven star signs to face him.' : '';
           if (!next) $('result-unlock').textContent = 'The crown is yours. The House piece set and The Back Room arena are open.';
           Sound.play('unlock');
         }
+        if (match.foe.gate) (progress.legends ||= {})[match.foe.id] = 1;
         save();
       }
     }
@@ -989,7 +1004,7 @@ function showResult(winner, won, local) {
   if (match.coins) rows.push(['Coins earned', match.coins]); showPrize(won ? match.coins || 0 : 0, match.prize);
   $('result-score').replaceChildren(...rows.flatMap(([label, value]) => [Object.assign(document.createElement('dt'), { textContent: label }), Object.assign(document.createElement('dd'), { textContent: value.toLocaleString('en-US') })]));
   if (grade) { const mark = Object.assign(document.createElement('div'), { className: 'grade stamp ' + grade, textContent: grade }); mark.setAttribute('aria-label', 'Grade ' + grade); $('result-score').append(mark); }
-  const next = match.mode === 'run' && won ? cast[index + 1] : null;
+  const after = cast[index + 1], next = match.mode === 'run' && won && after && gateOpen(after) ? after : null;
   $('result-next').firstElementChild.textContent = next ? 'Next: ' + next.name : 'Rematch';
   $('result-next').disabled = match.mode === 'online' && !online;
   if (match.mode === 'online') $('result-unlock').textContent = !online ? 'Your friend left.' : online.theirs ? 'Your friend wants a rematch.' : 'A rematch swaps sides.';
