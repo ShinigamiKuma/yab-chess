@@ -73,9 +73,18 @@
   <script defer src="combos.js"></script>
   <script defer src="places.js"></script>
   <script defer src="zodiac.js"></script>
-  <script defer src="quest.js"></script>
+  <script defer src="layout.js"></script>
+<script defer src="quest.js"></script>
   <script defer src="shop-screen.js"></script>
   <script defer src="room.js"></script>
+<style>
+body.moving #brawl .acts button, body.moving #stick { outline: 2px dashed #ffd34d; outline-offset: 3px; touch-action: none; cursor: move; }
+#layout-bar { position: fixed; top: 8px; left: 50%; translate: -50%; z-index: 60; display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 12px; background: #160a1cee; color: #fff3d8; font: 700 14px system-ui, sans-serif; }
+#layout-bar[hidden] { display: none; }
+#keys-extra { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+#keys-extra button { min-width: 120px; display: grid; justify-items: center; gap: 2px; }
+#keys-extra button.waiting { outline: 2px solid #ffd34d; }
+</style>
 </head>
 <body data-screen="title">
   <canvas id="world" aria-hidden="true"></canvas>
@@ -323,11 +332,13 @@
     <div id="final" hidden><p id="final-note" role="status"></p><ol id="final-row"></ol><div id="final-time"><i></i></div><p id="final-tries"></p></div>
     <button type="button" id="brawl-stop" aria-label="Pause">❚❚</button>
     <div id="brawl-turn" hidden><span aria-hidden="true"><i></i></span><h2>Turn your phone sideways</h2><p>The fight fits better, and your thumbs get more room. If it does not turn, switch off the rotation lock.</p><button type="button">Play upright anyway</button></div>
-    <div id="brawl-pause" hidden><h2>Paused</h2><button type="button" class="big hot" id="brawl-resume"><b>Keep fighting</b></button><button type="button" id="room-world">Play World 1</button><button type="button" id="room-shop">Pawn Shop</button><button type="button" id="room-save"></button><div id="room-fighters" role="group" aria-label="Choose your fighter"></div><p id="room-about"></p><div id="room-reel" role="group" aria-label="Demo"><button type="button"></button><button type="button">Show all six fighters</button></div><label id="room-level">Try as level <input type="range" id="try-level" min="1" max="10"><output id="try-level-now" for="try-level"></output></label><ul id="room-list"></ul><p id="room-hint"></p><div id="room-length" role="group" aria-label="Length of the final move"></div><p id="room-prices"></p><div id="room-demo" role="group" aria-label="Watch the two final moves"><button type="button"></button><button type="button"></button></div><button type="button" id="room-card"></button><div id="room-tuning"><button type="button" id="room-reset">Back to normal</button></div><button type="button" class="big" data-open-keys><b>Keyboard controls</b></button><button type="button" class="big" id="brawl-leave"><b>Leave the stage</b></button></div>
+    <div id="layout-bar" hidden><b>Drag the buttons where you want them</b><button type="button" id="layout-reset">Reset places</button><button type="button" id="layout-done">Done</button></div>
+    <div id="brawl-pause" hidden><h2>Paused</h2><button type="button" class="big hot" id="brawl-resume"><b>Keep fighting</b></button><button type="button" data-open-keys>Change keys</button><button type="button" id="brawl-layout">Move buttons</button><button type="button" id="room-world">Play World 1</button><button type="button" id="room-shop">Pawn Shop</button><button type="button" id="room-save"></button><div id="room-fighters" role="group" aria-label="Choose your fighter"></div><p id="room-about"></p><div id="room-reel" role="group" aria-label="Demo"><button type="button"></button><button type="button">Show all six fighters</button></div><label id="room-level">Try as level <input type="range" id="try-level" min="1" max="10"><output id="try-level-now" for="try-level"></output></label><ul id="room-list"></ul><p id="room-hint"></p><div id="room-length" role="group" aria-label="Length of the final move"></div><p id="room-prices"></p><div id="room-demo" role="group" aria-label="Watch the two final moves"><button type="button"></button><button type="button"></button></div><button type="button" id="room-card"></button><div id="room-tuning"><button type="button" id="room-reset">Back to normal</button></div><button type="button" class="big" data-open-keys><b>Keyboard controls</b></button><button type="button" class="big" id="brawl-leave"><b>Leave the stage</b></button></div>
   </dialog>
   <dialog id="keys" aria-labelledby="keys-title"><header class="top"><h2 id="keys-title">Keyboard controls</h2><button type="button" class="done" onclick="this.closest('dialog').close()">Done</button></header>
     <p>One hand on each side, like a controller. The words show what each key does in Crown Quest.</p>
     <div class="hands"><div class="hand" id="keys-left" role="group" aria-label="Left hand"></div><div class="hand" id="keys-right" role="group" aria-label="Right hand"></div></div>
+    <div id="keys-extra" role="group" aria-label="Other keys"></div>
     <p id="keys-note" role="status"></p>
     <div class="choices"><button type="button" class="big slim" data-preset="wasd">W A S D + arrow keys</button><button type="button" class="big slim" data-preset="arrows">Arrow keys + I J K L</button></div></dialog>
   <dialog id="reward" aria-labelledby="reward-title"><h2 id="reward-title"></h2><p id="reward-stars"></p><p id="reward-xp"></p><ul id="reward-pay" aria-label="Coins earned"></ul><div id="reward-item"></div><p id="reward-note"></p><div class="choices"><button class="big hot" id="reward-map"><b>Back to the map</b></button><button class="big" id="reward-again"><b></b></button><button class="big" id="reward-gear"><b>Gear and cards</b></button><button class="big" id="reward-shop"><b>Pawn Shop</b></button></div></dialog>

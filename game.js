@@ -24,7 +24,17 @@ if (Names.clean(progress.name).length < 2) progress.name = Names.random();
 progress.shop = Shop.load(progress.shop);
 // One 3,000-coin gift with this version, once per player. The flag is saved with the player, so it never repeats.
 function gift2027() { progress.once ||= {}; if (progress.once.coins3000) return; progress.once.coins3000 = 1; progress.coins = (progress.coins || 0) + 3000; save(); }
-gift2027();
+// Yogi: once per player, 10,000 coins and the 3D hero at level 25. Saved with the player, so it never repeats.
+function yogiGift() {
+  if (!progress || !["YOGI", "YOGI BEAR"].includes(String(progress.name || "").trim().toUpperCase())) return;
+  progress.once ||= {}; if (progress.once.yogi25) return; progress.once.yogi25 = 1;
+  progress.coins = (progress.coins || 0) + 10000;
+  const old = progress.world && typeof progress.world === "object" ? progress.world : {};
+  const hero = old.hero && typeof old.hero === "object" ? old.hero : { level: 1, xp: 0, own: {}, worn: { weapon: "", second: "", armor: "", boots: "", amulet: "", card1: "", card2: "" }, stars: {}, dry: 0, bosses: 0, at: 0 };
+  if ((hero.level || 1) < 25) { hero.level = 25; hero.xp = 0; }
+  progress.world = { ...old, hero }; save();
+}
+gift2027(); yogiGift();
 let nameKey = null;
 // The four real portraits belong to the people with reserved names.
 const myFace = () => nameKey && family[progress.me] ? 'f' + progress.me : progress.look;
@@ -35,7 +45,7 @@ function adopt(data) {
   const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value), fresh = blank();
   for (const key of Object.keys(progress)) delete progress[key];
   Object.assign(progress, fresh, data, { settings: { ...fresh.settings, ...(isObject(data.settings) ? data.settings : {}) } });
-  progress.coins = Coins.clean(progress.coins); progress.shop = Shop.load(progress.shop); gift2027();
+  progress.coins = Coins.clean(progress.coins); progress.shop = Shop.load(progress.shop); gift2027(); yogiGift();
   for (const key of ['best', 'stars', 'prizes', 'legends', 'brain']) if (!isObject(progress[key])) progress[key] = {};
   progress.beaten = Number.isInteger(progress.beaten) ? Math.min(cast.length, Math.max(0, progress.beaten)) : 0;
   if (!isObject(progress.match) || !Array.isArray(progress.match.moves)) progress.match = null;

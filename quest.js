@@ -15,7 +15,7 @@ const Quest = (() => {
   // The eight signs from controls.js, and what each one does. In the room, down and the four buttons spell combos.
   const keysDown = new Set(), signActs = { L: 'left', R: 'right', U: 'jump', D: 'roll', S: 'hit', T: 'skill0', O: 'skill1', X: 'skill2' }, actSigns = { left: 'L', right: 'R', jump: 'U', down: 'D', hit: 'S', skill0: 'T', skill1: 'O', skill2: 'X' };
   const spare = { ' ': 'jump', shift: 'roll', 1: 'skill0', 2: 'skill1', 3: 'skill2' }, spareFluid = { ' ': 'jump', shift: 'roll', q: 'quick', e: 'block', 1: 'quick', 2: 'block' };
-  const actFor = key => { const sign = Controls.sign(key); return sign ? sign === 'D' && fluid() ? 'down' : signActs[sign] : (fluid() ? spareFluid : spare)[key.toLowerCase()]; };
+  const actFor = key => { const sign = Controls.sign(key); if (sign) return sign === 'D' && fluid() ? 'down' : signActs[sign]; const extra = Controls.extraAct(key.toLowerCase()); if (extra && (fluid() || !['block', 'quick'].includes(extra))) return extra; return (fluid() ? spareFluid : spare)[key.toLowerCase()]; };
   const keyName = act => act === 'ult' || act === 'block' ? Controls.sign('e') ? '2' : 'E' : act === 'quick' ? Controls.sign('q') ? '1' : 'Q' : act === 'roll' && game && fluid() ? 'Shift' : Controls.name(Controls.keys()[Object.keys(signActs).find(sign => signActs[sign] === act)]);
   let stick = 0, lean4 = '', touchHit = false, touchJump = false, touchBlock = false, padWas = {};
   // Every press goes through here, from keys, touch and controllers.
