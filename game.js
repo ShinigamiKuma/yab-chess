@@ -1154,6 +1154,7 @@ function applySettings() {
 function openSettings() {
   const open = openSkins();
   document.querySelectorAll('[data-setting]').forEach(input => { input.checked = progress.settings[input.dataset.setting]; });
+  const songBox = document.querySelector('[data-music-pick]'); if (songBox) songBox.value = Sound.song;
   for (const input of document.querySelectorAll('[name=view]')) { input.checked = input.value === (progress.settings.flat || !Scene.ready ? 'flat' : progress.settings.fine ? 'fine' : 'voxel'); input.disabled = !Scene.ready && input.value !== 'flat'; }
   for (const input of document.querySelectorAll('[name=fights]')) input.checked = input.value === progress.settings.fights;
   $('pick-skin').replaceChildren(...Object.entries(skins).map(([id, skin], i) => {
@@ -1165,6 +1166,7 @@ function openSettings() {
   }));
   $('settings').showModal();
 }
+document.querySelector('[data-music-pick]')?.addEventListener('change', event => Sound.setSong(event.target.value));
 document.querySelectorAll('[data-setting]').forEach(input => input.addEventListener('change', () => { progress.settings[input.dataset.setting] = input.checked; applySettings(); save(); if (match) { Scene.sync(state.board); paint(); } }));
 $('pick-view').addEventListener('change', event => { progress.settings.flat = event.target.value === 'flat'; progress.settings.fine = event.target.value === 'fine'; applySettings(); save(); if (match) { Scene.sync(state.board); paint(); } });
 $('pick-fights').addEventListener('change', event => { progress.settings.fights = event.target.value; save(); });

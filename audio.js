@@ -10,6 +10,18 @@ const Sound = (() => {
   function hush() { if (!speaker) return; try { speaker.stop(); } catch {} speaker = null; musicBus.gain.cancelScheduledValues(0); musicBus.gain.value = on.music ? .3 : 0; }
   let context = null, master, musicBus, effectBus, noise, timer = 0, step = 0, nextTime = 0, tune = 'title', heat = 0, lastBeat = 0;
   const on = { music: true, effects: true };
+  // Songs the player can pick in Settings. "synth" is the built-in music. The songs stream from music/, so they do not fill memory.
+  const songs = { synth: '', one: 'music/music-1.mp3', two: 'music/music-2.mp3' };
+  let pick = 'synth'; try { const saved = localStorage.getItem('yab-music'); if (saved in songs) pick = saved; } catch {}
+  const player = new Audio(); player.loop = true; player.preload = 'auto';
+  let trackSource = null;
+  function startTrack() {
+    if (!context || !trackSource) return;
+    if (!on.music || pick === 'synth') { player.pause(); return; }
+    if (player.dataset.song !== pick) { player.src = songs[pick]; player.dataset.song = pick; }
+    player.play().catch(() => {});
+  }
+  function stopTrack() { player.pause(); }
   const midi = note => 440 * 2 ** ((note - 69) / 12);
 
   // Each tune: tempo, bass and lead patterns by scale degree over a chord loop.
@@ -50,6 +62,8 @@ const Sound = (() => {
     master = context.createDynamicsCompressor();
     master.connect(context.destination);
     [musicBus, effectBus] = [on.music ? .3 : 0, on.effects ? .8 : 0].map(level => { const bus = context.createGain(); bus.gain.value = level; bus.connect(master); return bus; });
+    try { trackSource = context.createMediaElementSource(player); trackSource.connect(musicBus); } catch {}
+    startTrack();
     noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -86,7 +100,7 @@ const Sound = (() => {
     const song = tunes[tune], length = 60 / song.bpm / 4;
     while (nextTime < context.currentTime + .16) {
       const at = nextTime, i = step % 16, bar = Math.floor(step / 16), chord = song.chords[bar % song.chords.length], pitch = degree => { const n = song.scale.length; return song.root + chord + song.scale[((degree % n) + n) % n] + 12 * Math.floor(degree / n); };
-      if (on.music) {
+      if (on.music && pick === 'synth') {
         if (song.bass[i] === 'x') tone(musicBus, at, midi(pitch(0) - 12), midi(pitch(0) - 12), length * 1.7, .5, 'sawtooth', 420 + heat * 500);
         const lead = song.leads ? '.' : song.lead[i];
         if (song.leads) { const line = song.leads[bar % song.leads.length][i], note = Number(line); if (line !== '.') { const high = midi(song.root + 12 + song.scale[note % 7] + 12 * Math.floor(note / 7)); tone(musicBus, at, high, high, length * 1.8, .15, song.wave, 2600); if (bar % 16 > 7) tone(musicBus, at, high / 2, high / 2, length * 1.6, .1, 'sawtooth', 1500); if (song.fat) { tone(musicBus, at, high * 1.007, high * 1.007, length * 1.8, .09, 'square', 3200); tone(musicBus, at + length * 3, high, high, length * 1.2, .05, song.wave, 1400); } } }
@@ -190,7 +204,9 @@ const Sound = (() => {
     // 1 on the beat, falling to 0, so scenery can pulse along.
     pulse() { return context && on.music && context.state === 'running' ? Math.max(0, 1 - Math.max(0, context.currentTime - lastBeat) * 3.2) : 0; },
     hush,
-    set(which, value) { on[which] = value; hush(); if (context) (which === 'music' ? musicBus : effectBus).gain.value = value ? (which === 'music' ? .3 : .8) : 0; },
+    set(which, value) { on[which] = value; hush(); if (context) (which === 'music' ? musicBus : effectBus).gain.value = value ? (which === 'music' ? .3 : .8) : 0; if (which === 'music') startTrack(); },
+    setSong(name) { if (!(name in songs)) return; pick = name; try { localStorage.setItem('yab-music', name); } catch {} startTrack(); },
+    get song() { return pick; },
     rest(quiet) { if (context) quiet ? context.suspend() : context.resume(); }
   };
 })();
