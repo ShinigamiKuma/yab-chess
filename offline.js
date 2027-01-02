@@ -2,7 +2,7 @@
 // only when asked: a page opened from a folder cannot replace its own files, so it hands over the new zip.
 const Offline = (() => {
   const $ = id => document.getElementById(id);
-  const VERSION = '2027-01-01 22:38'; // release.mjs writes the date and time here.
+  const VERSION = '2027-01-02 00:17'; // release.mjs writes the date and time here.
   const SITE = 'https://shinigamikuma.github.io/yab-chess/';
   const GIVE = ''; // The owner's own donation page, https only. Empty hides every support button.
   const local = location.protocol === 'file:';
