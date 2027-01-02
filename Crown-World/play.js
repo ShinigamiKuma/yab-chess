@@ -335,11 +335,12 @@ const Play = (() => {
       const fwdX = Math.sin(me.yaw), fwdZ = Math.cos(me.yaw);
       let fx_ = me.x, fz = me.z, fy = me.y * .6 + Land.height(me.x, me.z) * .4 + .8, pitch = .8, dist = 21.5;
       if (phase === "play") { fx_ += fwdX * me.pace * .16; fz += fwdZ * me.pace * .16 - .6; }
-      if (camView === "high") { pitch = 1.05; dist = 30; fx_ += fwdX * 3; fz += fwdZ * 3 - 1; }
+      if (camView === "high") { pitch = 1.05; dist = 30; fz -= 1; }
       if (camView === "first") { fx_ = me.x + fwdX * 6; fz = me.z + fwdZ * 6; fy = me.y + 1.6; pitch = 0; dist = 6; }
       // Calm: while the hero attacks or spins, the view keeps its direction.
-      const holdTurn = calm && (me.act || me.spin || me.spinYaw);
-      if (!holdTurn) cam.want.yaw = me.yaw + Math.PI + camOffset;
+      // The view stays fixed to the north. It does not turn with the hero, so spins and attacks cannot swing it around.
+      // Only the NORTH button or the camera wheel turns it. First person looks where the hero looks.
+      cam.want.yaw = (camView === "first" ? me.yaw : 0) + Math.PI + camOffset;
       Object.assign(cam.want, { pitch: pitch + camPitch, dist });
       cam.x = ease(cam.x, fx_, 6, dt); cam.z = ease(cam.z, fz, 6, dt); cam.y = ease(cam.y, fy, 6, dt);
       cam.yaw += turn(cam.yaw, cam.want.yaw) * (1 - Math.exp(-(camHand > 0 ? 12 : calm ? 2 : 4) * dt));
@@ -430,6 +431,8 @@ const Play = (() => {
     const t0 = performance.now(); Land.build(); const t1 = performance.now(); Folk.build(); Play.took = [t1 - t0, performance.now() - t1].map(Math.round); reset(); paint(); $('loading').hidden = true; show('title'); document.body.dataset.ready = '1';
     $("pause-cam").onclick = () => { camView = CAM_VIEWS[(CAM_VIEWS.indexOf(camView) + 1) % CAM_VIEWS.length]; saveCam(); paintCam(); };
     $("pause-calm").onclick = () => { calm = !calm; saveCam(); paintCam(); };
+    // NORTH: turns the view back to face north, from above the hero.
+    $("north")?.addEventListener("pointerdown", e => { e.preventDefault(); camOffset = 0; camPitch = 0; camHand = 0; });
     $("pause-wheel").onclick = () => { wheel = !wheel; if (!wheel) camStick.x = camStick.y = 0; saveCam(); paintCam(); };
     paintCam();
     Grow.setup(); Grow.onchange(() => { ranks(); reset(); menu.back = 'title'; }); $('hero-close').onclick = () => menu(); $('bag').onclick = () => menu(); $('go').onclick = () => { choice = ''; begin_(); }; ranks = () => { document.querySelector('[data-do=boss]').textContent = 'Fight ' + stars[nextSign()].plain; for (const n of document.querySelectorAll('#title [data-do=bull]')) n.hidden = !Grow.wins.archer; $('who').textContent = `${Grow.name || 'Hero ' + Grow.slot}, level ${Grow.hero.level}` + (Grow.host ? `, ${Grow.coins} coins` : ''); $('rank').hidden = !Grow.top; $('rank').textContent = `Rank ${Grow.rank + 1} of ${Grow.top + 1}`; }; ranks(); $('rank').onclick = () => { Grow.rank = Grow.rank >= Grow.top ? 0 : Grow.rank + 1; ranks(); reset(); }; for (const n of document.querySelectorAll('[data-do=leave],[data-do=file]')) n.hidden = !Grow.host; for (const n of document.querySelectorAll('[data-do]')) n.onclick = () => ({ leave: () => Grow.leave(), file: () => Grow.file(),hero: () => menu(), resume: () => pause(), again: () => { choice = ''; begin_(); }, retry, bull: () => { choice = 'bull'; begin_([0, -108]); gate = { glade: true, hollow: true, ridge: true }; }, boss: () => { choice = nextSign(); begin_([0, -108]); gate = { glade: true, hollow: true, ridge: true }; }, music: () => { const on = n.getAttribute('aria-pressed') !== 'true'; n.setAttribute('aria-pressed', on); Sound.set('music', on); }, sounds: () => { const on = n.getAttribute('aria-pressed') !== 'true'; n.setAttribute('aria-pressed', on); Sound.set('effects', on); } })[n.dataset.do]?.(); $('stop').onclick = () => pause(); $('help').onclick = () => pause();
