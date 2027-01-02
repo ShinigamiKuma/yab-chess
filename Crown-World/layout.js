@@ -3,7 +3,7 @@
 const Layout = (() => {
   const KEY = 'yab-crown-layout-v1';
   // Everything on the screen can move except the health bar (#hp). Messages (toast, call, banner) follow the game, so they stay put.
-  const SELECT = '.pads > button, #stick, #look, #skills > button, #mp, #xp, #purse, #arts, #goal, #bag, #help, #stop, #boss, #combo';
+  const SELECT = '.pads > button, #stick, #look, #north, #skills > button, #mp, #xp, #purse, #arts, #goal, #bag, #help, #stop, #boss, #combo';
   const items = () => [...document.querySelectorAll(SELECT)];
   const keyOf = el => el.id === 'stick' ? 'stick' : el.dataset.act || el.id;
   const side = () => innerWidth > innerHeight ? 'land' : 'port';
@@ -12,7 +12,8 @@ const Layout = (() => {
   const saveData = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* Not saved this time. */ } };
   const place = (el, x, y) => {
     // Keep the size it had in the page, so a bar inside a box does not stretch when it leaves the box.
-    if (!el.style.getPropertyValue('width')) el.style.setProperty('width', Math.ceil(el.getBoundingClientRect().width) + 'px', 'important');
+    // Round buttons, the stick and the wheel keep their own CSS size. Measuring them here squeezed them into thin ovals.
+    if (!el.matches('.pad, #stick, #look, #skills > button') && !el.style.getPropertyValue('width')) el.style.setProperty('width', Math.ceil(el.getBoundingClientRect().width) + 'px', 'important');
     el.style.setProperty('position', 'fixed', 'important');
     el.style.setProperty('left', Math.round(x) + 'px', 'important'); el.style.setProperty('top', Math.round(y) + 'px', 'important');
     el.style.setProperty('right', 'auto', 'important'); el.style.setProperty('bottom', 'auto', 'important');
